@@ -1,5 +1,6 @@
 """OS helper functions."""
 
+import hashlib
 import os
 import shutil
 
@@ -37,6 +38,28 @@ def current_executor_path() -> str:
 def path_join(path1: str, path2: str) -> str:
     """Joins two paths together"""
     return os.path.join(path1, path2)
+
+
+def get_cache_folder_path(
+    cache_override_path: str | None,
+    output_folder_path: str,
+    input_file_path: str,
+    audio_file_path: str,
+) -> str:
+    """Get an input-specific cache folder, fingerprinting the source audio."""
+    if cache_override_path is None:
+        return os.path.join(output_folder_path, "cache")
+
+    cache_identity = input_file_path
+    if not input_file_path.lower().startswith(("http://", "https://")):
+        cache_identity = os.path.normcase(os.path.abspath(input_file_path))
+    cache_digest = hashlib.sha256(cache_identity.encode("utf-8"))
+    cache_digest.update(b"\0")
+    with open(audio_file_path, "rb") as audio_file:
+        for chunk in iter(lambda: audio_file.read(1024 * 1024), b""):
+            cache_digest.update(chunk)
+    cache_key = cache_digest.hexdigest()
+    return os.path.join(cache_override_path, cache_key)
 
 
 def check_file_exists(file_path: str) -> bool:

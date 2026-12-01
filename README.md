@@ -125,6 +125,8 @@ _Not all options working now!_
     --disable_karaoke       Disable creation of karaoke style txt file. Karaoke is enabled by default.
     --create_audio_chunks   Enable creation of audio chunks. Audio chunks are disabled by default.
     --keep_cache            Keep cache folder after creation. Cache folder is removed by default.
+    --cache_override_path PATH
+                            Cache root folder. Each input version uses its own subfolder.
     --plot                  Enable creation of plots. Plots are disabled by default.
     --quantize_to_key       Quantize notes to detected musical key. Removes pitch slides and out-of-key notes. >> ((default) is enabled)
     --format_version        0.3.0|1.0.0|1.1.0|1.2.0 >> ((default) is 1.2.0)
