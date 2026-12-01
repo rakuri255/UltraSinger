@@ -167,6 +167,7 @@ def run() -> tuple[str, Score, Score]:
         settings.cache_override_path,
         settings.output_folder_path,
         settings.input_file_path,
+        process_data.process_data_paths.audio_output_file_path,
     )
 
     # Create process audio
