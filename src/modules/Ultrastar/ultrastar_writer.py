@@ -44,13 +44,22 @@ def create_ultrastar_txt(
 
     print(f"{ULTRASINGER_HEAD} Creating UltraStar file {ultrastar_file_output}")
 
+    valid_segments = []
+    for i, segment in enumerate(midi_segments):
+        if not segment.note or segment.end <= segment.start:
+            print(f"{ULTRASINGER_HEAD} WARNING: skipping invalid UltraStar segment [{i}] "
+                  f"word={segment.word!r} start={segment.start} end={segment.end}")
+            continue
+        valid_segments.append(segment)
+    midi_segments = valid_segments
+
     ultrastar_bpm = real_bpm_to_ultrastar_bpm(real_bpm)
     multiplication = get_multiplier(ultrastar_bpm)
     ultrastar_bpm = ultrastar_bpm * get_multiplier(ultrastar_bpm)
     silence_split_duration = calculate_silent_beat_length(midi_segments)
 
     with open(ultrastar_file_output, "w", encoding=FILE_ENCODING) as file:
-        gap = midi_segments[0].start
+        gap = midi_segments[0].start if midi_segments else 0
 
         if version.parse(ultrastar_class.version) >= version.parse("1.0.0"):
             file.write(f"#{UltrastarTxtTag.VERSION.value}:{ultrastar_class.version}\n")
@@ -175,7 +184,7 @@ def calculate_silent_beat_length(midi_segments: list[MidiSegment]):
 
 
 def create_repitched_txt_from_ultrastar_data(
-        input_file: str, note_numbers: list[int], output_repitched_ultrastar: str
+        input_file: str, note_numbers: list[int | None], output_repitched_ultrastar: str
 ) -> None:
     """Creates a repitched ultrastar txt file from the original one"""
     # todo: just add '_repitched' to input_file
@@ -202,10 +211,15 @@ def create_repitched_txt_from_ultrastar_data(
                 # [4] duration
                 # [6] pitch
                 # [8] word
-                parts[6] = str(note_numbers[i])
+                note_number = note_numbers[i]
+                i += 1
+                if note_number is None:
+                    print(f"{ULTRASINGER_HEAD} WARNING: skipping repitched UltraStar note [{i - 1}] "
+                          f"word={parts[8].strip()!r}")
+                    continue
+                parts[6] = str(note_number)
                 delimiter = ""
                 file.write(delimiter.join(parts))
-                i += 1
             else:
                 file.write(line)
 
