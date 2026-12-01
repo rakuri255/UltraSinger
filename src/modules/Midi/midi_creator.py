@@ -28,6 +28,10 @@ def create_midi_instrument(midi_segments: list[MidiSegment]) -> object:
     velocity = 100
 
     for i, midi_segment in enumerate(midi_segments):
+        if midi_segment.end <= midi_segment.start:
+            print(f"{ULTRASINGER_HEAD} WARNING: skipping degenerate midi segment [{i}] "
+                  f"word={midi_segment.word!r} start={midi_segment.start} end={midi_segment.end}")
+            continue
         note = pretty_midi.Note(velocity, librosa.note_to_midi(midi_segment.note), midi_segment.start, midi_segment.end)
         instrument.notes.append(note)
 
@@ -157,6 +161,11 @@ def create_midi_note_from_pitched_data(start_time: float, end_time: float, pitch
 
     start = find_nearest_index(pitched_data.times, start_time)
     end = find_nearest_index(pitched_data.times, end_time)
+
+    if end_time <= start_time:
+        print(f"{ULTRASINGER_HEAD} WARNING: degenerate transcript segment word={word!r} "
+              f"start={start_time} end={end_time}")
+        return MidiSegment("", start_time, end_time, word)
 
     if start == end:
         freqs = [pitched_data.frequencies[start]]
