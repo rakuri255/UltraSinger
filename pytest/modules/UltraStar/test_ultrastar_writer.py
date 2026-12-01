@@ -50,9 +50,9 @@ class TestCreateUltrastarTxt(unittest.TestCase):
     @patch(
         "builtins.open",
         new_callable=mock_open,
-        read_data=": 0 1 0 first\n: 1 1 0 skipped\n: 2 1 0 last\nE",
+        read_data=": 0 1 0 first\n: 1 0 0\n: 2 1 0 last\nE",
     )
-    def test_repitched_txt_omits_degenerate_segment_without_shifting_later_notes(self, mocked_open):
+    def test_repitched_txt_handles_missing_lyric_without_shifting_later_notes(self, mocked_open):
         output = StringIO()
         with redirect_stdout(output):
             create_repitched_txt_from_ultrastar_data("input.txt", [12, None, 15], "output.txt")
@@ -61,6 +61,7 @@ class TestCreateUltrastarTxt(unittest.TestCase):
             call.args[0] for call in mocked_open.return_value.__enter__.return_value.write.call_args_list
         )
         self.assertIn("WARNING: skipping repitched UltraStar note", output.getvalue())
+        self.assertIn("word=''", output.getvalue())
         self.assertEqual(": 0 1 12 first\n: 2 1 15 last\nE", written)
 
     def test_create_ultrastar_txt_from_automation_default_values(self):

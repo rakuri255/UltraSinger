@@ -214,8 +214,9 @@ def create_repitched_txt_from_ultrastar_data(
                 note_number = note_numbers[i]
                 i += 1
                 if note_number is None:
+                    word = parts[8].strip() if len(parts) > 8 else ""
                     print(f"{ULTRASINGER_HEAD} WARNING: skipping repitched UltraStar note [{i - 1}] "
-                          f"word={parts[8].strip()!r}")
+                          f"word={word!r}")
                     continue
                 parts[6] = str(note_number)
                 delimiter = ""
