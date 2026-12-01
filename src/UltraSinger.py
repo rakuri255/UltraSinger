@@ -163,10 +163,10 @@ def run() -> tuple[str, Score, Score]:
 
     process_data = InitProcessData()
 
-    process_data.process_data_paths.cache_folder_path = (
-        os.path.join(settings.output_folder_path, "cache")
-        if settings.cache_override_path is None
-        else settings.cache_override_path
+    process_data.process_data_paths.cache_folder_path = os_helper.get_cache_folder_path(
+        settings.cache_override_path,
+        settings.output_folder_path,
+        settings.input_file_path,
     )
 
     # Create process audio
