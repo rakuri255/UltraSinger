@@ -3,6 +3,7 @@
 import math
 import os
 from collections import Counter
+from typing import Optional
 
 try:
     import librosa
@@ -25,7 +26,6 @@ from modules.console_colors import (
 )
 from modules.Ultrastar.ultrastar_txt import UltrastarTxtValue
 from modules.Pitcher.pitched_data import PitchedData
-from modules.Pitcher.pitched_data_helper import get_frequencies_with_high_confidence
 from modules.Audio.key_detector import quantize_note_to_key
 from modules.Audio.ultrastar_autocorrect import estimate_pitch_kde_mode, evaluate_vibrato_sinusoid
 
@@ -72,6 +72,10 @@ def create_midi_instrument(
             velocities = [100] * len(midi_segments)
 
     for i, midi_segment in enumerate(midi_segments):
+        if midi_segment.end <= midi_segment.start:
+            print(f"{ULTRASINGER_HEAD} WARNING: skipping degenerate midi segment [{i}] "
+                  f"word={midi_segment.word!r} start={midi_segment.start} end={midi_segment.end}")
+            continue
         note_pitch = librosa.note_to_midi(midi_segment.note)
         vel = velocities[i] if i < len(velocities) else 100
         note = pretty_midi.Note(vel, note_pitch, midi_segment.start, midi_segment.end)
@@ -102,6 +106,9 @@ def create_midi_instrument(
                     # Pitch in continuous fractional semitones: m(t) = 69 + 12 * log2(f0 / 440)
                     continuous_midi = 69.0 + 12.0 * np.log2(f0 / 440.0)
                     delta_semitones = continuous_midi - center_midi
+                    octave_delta = round(delta_semitones / 12.0) * 12.0
+                    if octave_delta and abs(delta_semitones - octave_delta) <= 2.0:
+                        delta_semitones -= octave_delta
                     # Standard MIDI Pitch Wheel range is +/- 2 semitones mapped to [-8192, 8191]
                     if -2.0 <= delta_semitones <= 2.0:
                         bend_val = int(np.clip(round((delta_semitones / 2.0) * 8191), -8192, 8191))
@@ -177,6 +184,27 @@ def convert_frequencies_to_notes(frequency: [str]) -> list[list[str]]:
 def most_frequent(array: [str]) -> list[tuple[str, int]]:
     """Get most frequent item in array"""
     return Counter(array).most_common(1)
+
+
+def get_most_confident_note(frequencies: list[float], confidences: list[float],
+                            threshold: float = 0.4) -> Optional[str]:
+    """Pick the note of a segment by a confidence weighted vote over its pitch frames.
+
+    Frames above the confidence threshold are preferred. If there are none, all frames
+    with a confidence above zero vote (weighted by confidence), so a few weak but plausible
+    frames win over unvoiced/out-of-range frames.
+    Returns None if no frame has a confidence above zero.
+    """
+    frames = [(f, c) for f, c in zip(frequencies, confidences) if c > threshold]
+    if not frames:
+        frames = [(f, c) for f, c in zip(frequencies, confidences) if c > 0]
+    if not frames:
+        return None
+
+    weights = Counter()
+    for frequency, confidence in frames:
+        weights[librosa.hz_to_note(float(frequency))] += confidence
+    return weights.most_common(1)[0][0]
 
 
 def find_nearest_index(array: list[float], value: float) -> int:
@@ -413,15 +441,17 @@ def correct_octave_jumps(midi_segments: list[MidiSegment]) -> list[MidiSegment]:
         if not midi_nums:
             continue
 
-        phrase_median = float(np.median(midi_nums)) if len(valid_indices) >= 3 else global_median
+        has_phrase_context = len(valid_indices) >= 3
+        phrase_median = float(np.median(midi_nums)) if has_phrase_context else global_median
 
         for k, seg_idx in enumerate(valid_indices):
             curr = midi_nums[k]
-            # 1. Clamp against global song vocal center first
-            while (curr - global_median) >= 14.0:
-                curr -= 12.0
-            while (global_median - curr) >= 14.0:
-                curr += 12.0
+            # Use the global range only for short phrases without local context.
+            if not has_phrase_context:
+                while (curr - global_median) >= 14.0:
+                    curr -= 12.0
+                while (global_median - curr) >= 14.0:
+                    curr += 12.0
 
             # 2. Fold notes deviating by >= 12 semitones from phrase median
             while (curr - phrase_median) >= 12.0:
@@ -442,6 +472,24 @@ def correct_octave_jumps(midi_segments: list[MidiSegment]) -> list[MidiSegment]:
 
             phrase[seg_idx].note = safe_midi_to_note(int(round(curr)))
 
+    return midi_segments
+
+
+def apply_extracted_midi_notes(
+    midi_segments: list[MidiSegment],
+    extracted_segments: list[MidiSegment],
+) -> list[MidiSegment]:
+    """Use extractor note pitches for transcript-aligned segments where they overlap."""
+    for segment in midi_segments:
+        pitch_durations: Counter[str] = Counter()
+        for extracted in extracted_segments:
+            overlap = min(segment.end, extracted.end) - max(segment.start, extracted.start)
+            if overlap > 0 and extracted.note:
+                pitch_durations[extracted.note] += overlap
+        if pitch_durations:
+            pitch, overlap = pitch_durations.most_common(1)[0]
+            if overlap >= min(0.03, (segment.end - segment.start) * 0.25):
+                segment.note = pitch
     return midi_segments
 
 
@@ -473,23 +521,43 @@ def create_midi_notes_from_pitched_data(
             )
             midi_segments.extend(segs)
         else:
-            midi_segment = create_midi_note_from_pitched_data(start_time, end_time, pitched_data, word, allowed_notes)
+            fallback_note = midi_segments[-1].note if midi_segments else None
+            midi_segment = create_midi_note_from_pitched_data(
+                start_time, end_time, pitched_data, word, allowed_notes, fallback_note
+            )
             midi_segments.append(midi_segment)
 
     return correct_octave_jumps(midi_segments)
 
 
-def create_midi_note_from_pitched_data(start_time: float, end_time: float, pitched_data: PitchedData, word: str,
-                                        allowed_notes: set[str] = None) -> MidiSegment:
-    """Create midi note from pitched data"""
+def create_midi_note_from_pitched_data(
+    start_time: float,
+    end_time: float,
+    pitched_data: PitchedData,
+    word: str,
+    allowed_notes: set[str] = None,
+    fallback_note: Optional[str] = None,
+) -> MidiSegment:
+    """Create a MIDI note from pitch data, retaining a prior pitch when needed."""
+
+    if end_time <= start_time:
+        print(f"{ULTRASINGER_HEAD} WARNING: degenerate transcript segment word={word!r} "
+              f"start={start_time} end={end_time}")
+        return MidiSegment("", start_time, end_time, word)
+
+    if not pitched_data.times or not pitched_data.frequencies or not pitched_data.confidence:
+        return MidiSegment(fallback_note or "", start_time, end_time, word)
 
     start = find_nearest_index(pitched_data.times, start_time)
     end = find_nearest_index(pitched_data.times, end_time)
 
     if start >= end:
-        freqs = [pitched_data.frequencies[start]] if len(pitched_data.frequencies) > start else [440.0]
-        confs = [pitched_data.confidence[start]] if len(pitched_data.confidence) > start else [1.0]
+        frame_index = min(start, len(pitched_data.frequencies) - 1, len(pitched_data.confidence) - 1)
+        freqs = [pitched_data.frequencies[frame_index]]
+        confs = [pitched_data.confidence[frame_index]]
     else:
+        end = min(end, len(pitched_data.frequencies), len(pitched_data.confidence))
+        start = min(start, end - 1)
         freqs = pitched_data.frequencies[start:end]
         confs = pitched_data.confidence[start:end]
 
@@ -517,6 +585,8 @@ def create_midi_note_from_pitched_data(start_time: float, end_time: float, pitch
         valid_fallback = [float(f) for f in conf_f if 65.0 <= float(f) <= 1100.0]
         if valid_fallback:
             note = safe_hz_to_note(float(np.median(valid_fallback)))
+        elif fallback_note is not None:
+            note = fallback_note
         else:
             fallback_freq = pitched_data.frequencies[start] if len(pitched_data.frequencies) > start else 440.0
             note = safe_hz_to_note(float(fallback_freq))

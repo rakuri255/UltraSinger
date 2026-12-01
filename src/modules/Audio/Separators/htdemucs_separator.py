@@ -22,6 +22,7 @@ class HTDemucsSeparator(BaseVocalSeparator):
         cache_dir: str,
         device: str = "cpu",
         model_name: str = None,
+        skip_cache: bool = False,
     ) -> tuple[str, str]:
         model = (model_name or self.DEFAULT_MODEL).strip()
         print(
@@ -36,6 +37,7 @@ class HTDemucsSeparator(BaseVocalSeparator):
                 cache_dir=cache_dir,
                 device=device,
                 model_name=model,
+                skip_cache=skip_cache,
             )
         except Exception as exc:
             print(
@@ -47,5 +49,5 @@ class HTDemucsSeparator(BaseVocalSeparator):
                 cache_dir=cache_dir,
                 device=device,
                 model_name="htdemucs",
+                skip_cache=skip_cache,
             )
-

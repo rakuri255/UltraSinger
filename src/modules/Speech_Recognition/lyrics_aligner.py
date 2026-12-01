@@ -59,11 +59,18 @@ def split_long_line(line: str, max_chars: int = 50) -> List[str]:
 
     # If no punctuation or punctuation split didn't help, split by word count around middle
     words = line.split()
-    if len(words) <= 4:
-        return [line]
-
-    mid = len(words) // 2
-    return [" ".join(words[:mid]), " ".join(words[mid:])]
+    limit = max_chars + 12
+    sub_lines = []
+    curr = ""
+    for word in words:
+        if curr and len(curr) + 1 + len(word) > limit:
+            sub_lines.append(curr)
+            curr = word
+        else:
+            curr = f"{curr} {word}".strip()
+    if curr:
+        sub_lines.append(curr)
+    return sub_lines
 
 
 def load_lyrics_file(lyrics_path: str) -> List[Tuple[str, bool]]:
@@ -75,7 +82,7 @@ def load_lyrics_file(lyrics_path: str) -> List[Tuple[str, bool]]:
     if not os.path.isfile(lyrics_path):
         raise FileNotFoundError(f"Lyrics file not found: {lyrics_path}")
 
-    encodings = ["utf-8-sig", "utf-8", "latin-1", "cp1252"]
+    encodings = ["utf-8-sig", "utf-8", "cp1252", "latin-1"]
     content = None
     for enc in encodings:
         try:
@@ -284,6 +291,10 @@ def _find_lexical_articulatory_onset(
 
         l_art = 0.45 * _norm(delta_mfcc) + 0.35 * _norm(e_hf) + 0.20 * _norm(d_rms_rise)
         best_idx = int(np.argmax(l_art))
+        best_score = float(l_art[best_idx])
+        median_score = float(np.median(l_art))
+        if best_score < 0.5 or best_score - median_score < 0.15:
+            return fallback_t
         return float(times[best_idx])
     except Exception:
         return fallback_t
@@ -369,9 +380,13 @@ def detach_tarareo_and_reanchor_phrases(
                 old_pen_end = w_pen.end
                 w_pen.end = round(float(w_pen.start) + prep_dur, 3)
                 w_pen.chars = None
-                w_last.start = round(float(w_pen.end) + 0.015, 3)
-                w_last.end = round(min(float(old_pen_end), float(w_last.start) + 0.95), 3)
-                w_last.chars = None
+                if (
+                    float(w_last.start) < float(w_pen.end)
+                    or float(w_last.end) <= float(w_last.start)
+                ):
+                    w_last.start = round(float(w_pen.end) + 0.015, 3)
+                    w_last.end = round(min(float(old_pen_end), float(w_last.start) + 0.95), 3)
+                    w_last.chars = None
                 detached_tarareos += 1
 
         # 2B. Despegue Izquierdo en palabras que absorbieron cola de tarareo previo (palabras tras tarareo prolongado)
@@ -395,14 +410,15 @@ def detach_tarareo_and_reanchor_phrases(
                 fallback_t = max(float(td.start), float(td.end) - 0.75 * d_max_lead)
                 new_s = _find_lexical_articulatory_onset(audio_path, win_s, win_e, fallback_t)
                 old_s = td.start
-                td.start = round(new_s, 3)
-                td.chars = None
-                detached_tarareos += 1
-                print(
-                    f"{ULTRASINGER_HEAD} {gold_highlighted('Tarareo Tail Detach (Eq. II):')} "
-                    f"Trimmed pre-verse humming from '{td.word.strip()}' ({old_s:.2f}s -> {td.start:.2f}s, "
-                    f"end={td.end:.2f}s)."
-                )
+                if new_s >= float(td.start) + 0.05 and new_s < float(td.end) - 0.05:
+                    td.start = round(new_s, 3)
+                    td.chars = None
+                    detached_tarareos += 1
+                    print(
+                        f"{ULTRASINGER_HEAD} {gold_highlighted('Tarareo Tail Detach (Eq. II):')} "
+                        f"Trimmed pre-verse humming from '{td.word.strip()}' ({old_s:.2f}s -> {td.start:.2f}s, "
+                        f"end={td.end:.2f}s)."
+                    )
             elif dur > max(2.20, 2.50 * d_max_lead):
                 # 2C. Despegue Derecho si una palabra final absorbió tarareo/solo posterior
                 old_e = td.end
@@ -442,20 +458,19 @@ def _distribute_words_in_gap(
         line_groups.append(curr_line)
 
     if len(line_groups) > 1:
-        total_time = max(0.20 * num_words, time_end - time_start)
+        total_time = max(0.0, time_end - time_start)
         n_lines = len(line_groups)
         time_per_line = total_time / n_lines
         multi_results = []
         for l_idx, l_words in enumerate(line_groups):
             l_start = time_start + l_idx * time_per_line
-            # Leave inter-phrase breathing pause (0.15s)
-            l_end = max(l_start + 0.12 * len(l_words), l_start + time_per_line - 0.15)
+            l_end = min(time_end, l_start + time_per_line)
             sub_res = _distribute_words_in_gap(l_words, l_start, l_end, audio_path=audio_path)
             multi_results.extend(sub_res)
         return multi_results
 
     time_start = max(0.0, time_start)
-    time_end = max(time_start + 0.12 * num_words, time_end)
+    time_end = max(time_start, time_end)
 
     voiced_segments = _detect_voiced_segments(audio_path, time_start, time_end) if audio_path else []
 
@@ -475,7 +490,7 @@ def _distribute_words_in_gap(
 
         if len(voiced_segments) == 1:
             s_start, s_end = voiced_segments[0]
-            avail_dur = max(0.08 * num_words, s_end - s_start)
+            avail_dur = max(0.0, s_end - s_start)
             cur_t = s_start
             for idx, (l_word, is_line_end) in enumerate(missing_words):
                 w_frac = word_weights[idx] / total_w
@@ -516,7 +531,7 @@ def _distribute_words_in_gap(
                     continue
                 seg_w_weights = [compute_klatt_word_weight(sw[0], sw[1]) for sw in seg_words]
                 seg_tot_w = max(0.1, sum(seg_w_weights))
-                seg_dur = max(0.08 * len(seg_words), s_end - s_start)
+                seg_dur = max(0.0, s_end - s_start)
                 cur_s = s_start
 
                 for sub_i in range(len(seg_words)):
@@ -822,8 +837,12 @@ def run_wav2vec2_ctc_realignment(
             try:
                 import langcodes
                 lang_code = langcodes.find(lang_code).language
-            except Exception:
-                lang_code = "es"
+            except Exception as exc:
+                print(
+                    f"{ULTRASINGER_HEAD} {gold_highlighted('Wav2Vec2 CTC notice:')} "
+                    f"Unsupported alignment language {language!r}: {exc}. Keeping existing timings."
+                )
+                return aligned_data
 
         model_a, metadata = whisperx.load_align_model(language_code=lang_code, device=use_device)
         audio = whisperx.load_audio(audio_path)
@@ -953,12 +972,22 @@ def run_wav2vec2_ctc_realignment(
                                                 cand_e = lead_w_end
                                                 cand_dur = cand_e - cand_s
 
-                            if cand_dur >= d_min and w_score >= 0.22 and drift_s <= 1.80:
+                            next_start = (
+                                float(ref_tds[w_i + 1].start)
+                                if w_i + 1 < len(ref_tds)
+                                else audio_dur
+                            )
+                            if (
+                                cand_dur >= d_min
+                                and w_score >= 0.22
+                                and drift_s <= 1.80
+                                and cand_s < next_start
+                                and cand_e <= next_start
+                            ):
                                 ref_tds[w_i].start = round(cand_s, 3)
                                 ref_tds[w_i].end = round(cand_e, 3)
                                 realigned_count += 1
-                                if "chars" in w_info and w_info["chars"]:
-                                    ref_tds[w_i].chars = w_info["chars"]
+                                ref_tds[w_i].chars = w_info.get("chars") or None
 
         print(f"{ULTRASINGER_HEAD} {green_highlighted('Wav2Vec2 CTC Re-alignment:')} Aligned {blue_highlighted(str(realigned_count))} words to exact acoustic phonemes.")
         return aligned_data
@@ -1076,17 +1105,16 @@ def monotonic_dp_align(
         for j in range(1, M + 1):
             t_hat = expected_t[j - 1]
             dt = abs(t_i - t_hat)
-            if dt > 35.0:
-                continue
-
             cl_j = lyrics_clean[j - 1]
-            sim = 1.0 if cw_i == cl_j else character_level_similarity(cw_i, cl_j)
+            if dt <= 35.0:
+                sim = 1.0 if cw_i == cl_j else character_level_similarity(cw_i, cl_j)
 
-            # Quadratic penalty if outside ±6.0s tolerance window
-            p_time = 0.0 if dt <= 6.0 else min(3.0, ((dt - 6.0) / 8.0) ** 2)
-            s_match = 2.0 * sim - 1.0 - p_time
-
-            m_score = D[i - 1, j - 1] + s_match
+                # Quadratic penalty if outside ±6.0s tolerance window
+                p_time = 0.0 if dt <= 6.0 else min(3.0, ((dt - 6.0) / 8.0) ** 2)
+                s_match = 2.0 * sim - 1.0 - p_time
+                m_score = D[i - 1, j - 1] + s_match
+            else:
+                m_score = -1e9
             d_score = D[i - 1, j] - c_del
             i_score = D[i, j - 1] - 0.50
 
@@ -1313,9 +1341,7 @@ def align_transcribed_data_with_lyrics(
                 (min(max(next_start_check, twin_horizon_end) + 15.0, sc_e) - max(prev_end_check, sc_s)) >= 0.80
                 for sc_s, sc_e in purged_scat_intervals
             )
-            gap_check = next_start_check - prev_end_check
-
-            if overlaps_scat or gap_check >= 8.0 or (not aligned_data and purged_scat_intervals):
+            if overlaps_scat or (not aligned_data and purged_scat_intervals):
                 kept_missing: List[Tuple[str, bool]] = []
                 for s_line in sub_lines:
                     s_line_str = " ".join(clean_word_for_matching(w[0]) for w in s_line)
@@ -1353,8 +1379,8 @@ def align_transcribed_data_with_lyrics(
                 if start_bound >= whisper_first_start:
                     start_bound = max(0.0, whisper_first_start - num_missing * 0.35)
 
-                time_start = start_bound
-                time_end = max(time_start + 0.15 * num_missing, whisper_first_start - 0.05)
+                time_end = max(0.0, whisper_first_start - 0.02)
+                time_start = min(start_bound, time_end)
             elif i1 < len(transcribed_data):
                 # In-between gap
                 prev_end = aligned_data[-1].end
@@ -1379,7 +1405,8 @@ def align_transcribed_data_with_lyrics(
                 if is_prev_line_end and gap_between >= 0.70:
                     if contains_line_end and audio_path:
                         time_start = effective_prev_end + 0.12
-                        time_end = max(time_start + 0.15 * num_missing, next_start - 0.05)
+                        time_end = max(time_start, next_start - 0.02)
+                        time_start = min(time_start, time_end)
                     else:
                         needed_dur = min(gap_between - 0.15, num_missing * 0.35)
                         time_start = max(effective_prev_end + 0.15, next_start - needed_dur)
@@ -1388,7 +1415,8 @@ def align_transcribed_data_with_lyrics(
                     time_start = effective_prev_end
                     time_end = next_start
                     if time_end <= time_start:
-                        time_end = time_start + num_missing * 0.20
+                        time_start = max(0.0, next_start - min(0.12 * num_missing, max(0.0, next_start)))
+                        time_end = max(time_start, next_start)
             else:
                 # Outro gap (after last Whisper word): clamp within actual audio duration
                 time_start = aligned_data[-1].end if aligned_data else 0.0
@@ -1400,9 +1428,10 @@ def align_transcribed_data_with_lyrics(
                     except Exception:
                         pass
                 if audio_dur > time_start:
-                    time_end = max(time_start + 0.15 * num_missing, audio_dur - 0.40)
+                    time_end = min(audio_dur, max(time_start, audio_dur - 0.40))
                 else:
-                    time_end = time_start + num_missing * 0.35
+                    time_start = max(0.0, audio_dur)
+                    time_end = time_start
 
             gap_items = _distribute_words_in_gap(missing_slice, time_start, time_end, audio_path=audio_path)
             aligned_data.extend(gap_items)
@@ -1456,5 +1485,16 @@ def align_transcribed_data_with_lyrics(
             device=device,
         )
         aligned_data = repair_crushed_line_tails(aligned_data, audio_path=audio_path)
+
+    for index in range(len(aligned_data) - 1):
+        current = aligned_data[index]
+        following = aligned_data[index + 1]
+        if current.end > following.start:
+            current.end = max(float(current.start) + 0.05, float(following.start) - 0.02)
+            current.chars = None
+            if current.end >= following.start:
+                following.start = current.end + 0.02
+                following.end = max(float(following.end), following.start + 0.05)
+                following.chars = None
 
     return aligned_data

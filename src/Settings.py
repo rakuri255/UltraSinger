@@ -47,6 +47,7 @@ class Settings:
     disable_musicbrainz = False  # Disable MusicBrainz online metadata queries
     to_whisper_out = False  # Only generate Whisper transcription to /input/.../whisper.txt and exit
     autocorrect = False  # Standalone fast auto-correction mode (align bars, pitch, and GAP from vocals)
+    metadata_source = "auto"  # auto|tags|musicbrainz - where artist, title, year, ... come from
 
     # Process data Paths
     input_file_path = ""
@@ -54,7 +55,8 @@ class Settings:
     lyrics_file_path = None  # User-provided reference lyrics file (e.g. lyrics.txt)
     genre_file_path = None  # User-provided or auto-detected GENRE.txt
     genre = "Pop"  # Musical genre (e.g. from GENRE.txt, CLI --genre, or fallback "Pop")
-    
+    genre_explicit = False
+
     language = None
     format_version = FormatVersion.V1_2_0
 
@@ -65,7 +67,7 @@ class Settings:
     aligner_engine = "wav2vec2"  # wav2vec2|mms_fa
     pitch_engine = "rmvpe"  # rmvpe|crepe|swiftf0|basic-pitch
     midi_engine = "basic_pitch"  # basic_pitch|some|omnizart
-    magenta_humanize = False  # Enable MusicVAE / Performance RNN micro-timing and dynamics
+    magenta_humanize = False  # Apply deterministic micro-timing variation
     duet_engine = "mfcc_kmeans"  # mfcc_kmeans|ecapa_embeddings
 
     # Separation (Demucs or SOTA BS-Roformer)
@@ -74,7 +76,7 @@ class Settings:
     bs_roformer_model = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
 
     # Pitch Extraction (SwiftF0, Crepe, RMVPE)
-    pitcher = "swiftf0"  # swiftf0|crepe|rmvpe
+    pitcher = "rmvpe"  # rmvpe|crepe|swiftf0
     crepe_model_capacity = "full"
     crepe_step_size = 10  # ms
 

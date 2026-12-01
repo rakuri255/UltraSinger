@@ -123,6 +123,36 @@ class DuetSeparatorTest(unittest.TestCase):
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 
+    def test_empty_player_two_track_is_not_copied_from_player_one(self):
+        segment = MidiSegment(note="C8", start=1.0, end=1.4, word="hello ")
+        segment.player_id = 1
+        ultrastar_class = UltrastarTxtValue()
+        ultrastar_class.version = "1.2.0"
+
+        with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as tmp:
+            tmp_path = tmp.name
+
+        try:
+            create_ultrastar_txt(
+                midi_segments=[segment],
+                ultrastar_file_output=tmp_path,
+                ultrastar_class=ultrastar_class,
+                real_bpm=120.0,
+                octave_offset=0,
+                auto_octave=False,
+                is_duet=True,
+            )
+            with open(tmp_path, "r", encoding="utf-8") as f:
+                content = f.read()
+
+            p2_block = content.split("P 2\n", 1)[1]
+            self.assertNotIn(": ", p2_block)
+            self.assertIn(": 0 ", content)
+            self.assertIn(" 60 hello ", content)
+        finally:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
     def test_autocorrect_duet_parsing(self):
         from modules.Audio.ultrastar_autocorrect import parse_ultrastar_txt
         duet_content = (

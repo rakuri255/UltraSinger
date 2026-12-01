@@ -33,32 +33,36 @@ def parse(input_file: str) -> UltrastarTxtValue:
     for line in txt:
         count += 1
         if line.startswith("#"):
-            if line.startswith(f"#{UltrastarTxtTag.ARTIST.value}"):
-                ultrastar_class.artist = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.TITLE.value}"):
-                ultrastar_class.title = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.MP3.value}"):
-                ultrastar_class.mp3 = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.AUDIO.value}"):
-                ultrastar_class.audio = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.VIDEO.value}"):
-                ultrastar_class.video = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.GAP.value}"):
-                ultrastar_class.gap = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.BPM.value}"):
-                ultrastar_class.bpm = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.VIDEOGAP.value}"):
-                ultrastar_class.videoGap = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.COVER.value}"):
-                ultrastar_class.cover = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.BACKGROUND.value}"):
-                ultrastar_class.background = line.split(":")[1].replace("\n", "")
-            elif line.startswith(f"#{UltrastarTxtTag.GENRE.value}"):
-                ultrastar_class.genre = line.split(":", 1)[1].strip()
-            elif line.startswith(f"#{UltrastarTxtTag.YEAR.value}"):
-                ultrastar_class.year = line.split(":", 1)[1].strip()
-            elif line.startswith(f"#{UltrastarTxtTag.LANGUAGE.value}"):
-                ultrastar_class.language = line.split(":", 1)[1].strip()
+            key, separator, value = line.partition(":")
+            if not separator:
+                continue
+            value = value.rstrip("\r\n")
+            if key == f"#{UltrastarTxtTag.ARTIST.value}":
+                ultrastar_class.artist = value
+            elif key == f"#{UltrastarTxtTag.TITLE.value}":
+                ultrastar_class.title = value
+            elif key == f"#{UltrastarTxtTag.MP3.value}":
+                ultrastar_class.mp3 = value
+            elif key == f"#{UltrastarTxtTag.AUDIO.value}":
+                ultrastar_class.audio = value
+            elif key == f"#{UltrastarTxtTag.VIDEO.value}":
+                ultrastar_class.video = value
+            elif key == f"#{UltrastarTxtTag.GAP.value}":
+                ultrastar_class.gap = value
+            elif key == f"#{UltrastarTxtTag.BPM.value}":
+                ultrastar_class.bpm = value
+            elif key == f"#{UltrastarTxtTag.VIDEOGAP.value}":
+                ultrastar_class.videoGap = value
+            elif key == f"#{UltrastarTxtTag.COVER.value}":
+                ultrastar_class.cover = value
+            elif key == f"#{UltrastarTxtTag.BACKGROUND.value}":
+                ultrastar_class.background = value
+            elif key == f"#{UltrastarTxtTag.GENRE.value}":
+                ultrastar_class.genre = value.strip()
+            elif key == f"#{UltrastarTxtTag.YEAR.value}":
+                ultrastar_class.year = value.strip()
+            elif key == f"#{UltrastarTxtTag.LANGUAGE.value}":
+                ultrastar_class.language = value.strip()
         elif line.startswith(
             (
                 f"{UltrastarTxtNoteTypeTag.FREESTYLE.value} ",

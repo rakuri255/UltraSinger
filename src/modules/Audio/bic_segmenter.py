@@ -9,17 +9,19 @@ from typing import Optional, Tuple
 import numpy as np
 import librosa
 
-_audio_cache: dict[str, Tuple[np.ndarray, int]] = {}
+_audio_cache: dict[tuple[str, int, int, int], Tuple[np.ndarray, int]] = {}
 
 
 def _get_audio(audio_path: str, sr: int = 22050) -> Optional[Tuple[np.ndarray, int]]:
-    if audio_path in _audio_cache:
-        return _audio_cache[audio_path]
     if not os.path.isfile(audio_path):
         return None
     try:
+        stat = os.stat(audio_path)
+        cache_key = (os.path.abspath(audio_path), stat.st_size, stat.st_mtime_ns, sr)
+        if cache_key in _audio_cache:
+            return _audio_cache[cache_key]
         y, s_actual = librosa.load(audio_path, sr=sr, mono=True)
-        _audio_cache[audio_path] = (y, s_actual)
+        _audio_cache[cache_key] = (y, s_actual)
         return y, s_actual
     except Exception:
         return None
@@ -128,4 +130,3 @@ def refine_onset_with_bic(
         pass
 
     return candidate_t
-

@@ -89,6 +89,15 @@ def create_ultrastar_txt(
 
     print(f"{ULTRASINGER_HEAD} Creating UltraStar file {ultrastar_file_output}")
 
+    valid_segments = []
+    for i, segment in enumerate(midi_segments):
+        if not segment.note or segment.end <= segment.start:
+            print(f"{ULTRASINGER_HEAD} WARNING: skipping invalid UltraStar segment [{i}] "
+                  f"word={segment.word!r} start={segment.start} end={segment.end}")
+            continue
+        valid_segments.append(segment)
+    midi_segments = valid_segments
+
     if octave_offset is None and auto_octave:
         octave_offset = calculate_optimal_octave_offset(midi_segments)
     elif octave_offset is None:
@@ -100,10 +109,9 @@ def create_ultrastar_txt(
     ultrastar_bpm = real_bpm_to_ultrastar_bpm(real_bpm)
     multiplication = get_multiplier(ultrastar_bpm)
     ultrastar_bpm = round(ultrastar_bpm * multiplication, 2)
-    silence_split_duration = calculate_silent_beat_length(midi_segments)
 
     with open(ultrastar_file_output, "w", encoding=FILE_ENCODING) as file:
-        gap = midi_segments[0].start
+        gap = midi_segments[0].start if midi_segments else 0
 
         if version.parse(ultrastar_class.version) >= version.parse("1.0.0"):
             file.write(f"#{UltrastarTxtTag.VERSION.value}:{ultrastar_class.version}\n")
@@ -165,6 +173,7 @@ def create_ultrastar_txt(
                     filtered_segments[-1].is_line_end = True
 
         midi_segments = filtered_segments
+        silence_split_duration = calculate_silent_beat_length(midi_segments)
         has_lyrics_line_breaks = any(getattr(s, "is_line_end", False) for s in midi_segments)
 
         # Seconds to beat conversion factor strictly from written UltraStar BPM (zero drift guarantee)
@@ -197,6 +206,17 @@ def create_ultrastar_txt(
                 min_dur_beats = 1 if is_melisma else max(1, int(round(0.060 * seconds_to_beat_factor)))
                 start_beat_int = max(start_beat_int, previous_end_beat)
                 duration_int = max(min_dur_beats, end_beat_int - start_beat_int)
+                if i < len(segments_for_player) - 1:
+                    next_start_beat = int(round(
+                        (float(segments_for_player[i + 1].start) - float(gap))
+                        * seconds_to_beat_factor
+                    ))
+                    available_beats = next_start_beat - start_beat_int
+                    if available_beats <= 0:
+                        continue
+                    duration_int = min(duration_int, available_beats)
+                if duration_int <= 0:
+                    continue
                 previous_end_beat = start_beat_int + duration_int
 
                 has_explicit_space = raw_word.endswith(" ")
@@ -223,7 +243,6 @@ def create_ultrastar_txt(
                         is_word_end = False
 
                 ultrastar_pitch = convert_midi_note_to_ultrastar_note(midi_segment, octave_offset)
-                ultrastar_pitch = max(-24, min(24, ultrastar_pitch))
                 note_tag = (
                     UltrastarTxtNoteTypeTag.FREESTYLE.value
                     if getattr(midi_segment, "is_freestyle", False)
@@ -295,8 +314,6 @@ def create_ultrastar_txt(
 
             p1_segments = [s for s in midi_segments if getattr(s, "player_id", 1) in (1, 3)]
             p2_segments = [s for s in midi_segments if getattr(s, "player_id", 1) in (2, 3)]
-            if not p2_segments and p1_segments:
-                p2_segments = p1_segments
 
             # UltraStar Deluxe Official Duet Specification:
             # Entire Player 1 track block, followed by entire Player 2 track block
@@ -339,7 +356,8 @@ def calculate_silent_beat_length(midi_segments: list[MidiSegment]) -> float:
     for i, data in enumerate(midi_segments):
         if i < len(midi_segments) - 1:
             pause = float(midi_segments[i + 1].start) - float(data.end)
-            if str(data.word).endswith(" ") and pause > 0.15:
+            is_word_end = getattr(data, "is_word_end", str(data.word).endswith(" "))
+            if is_word_end and pause > 0.15:
                 word_silences.append(pause)
 
     if not word_silences:
@@ -350,7 +368,7 @@ def calculate_silent_beat_length(midi_segments: list[MidiSegment]) -> float:
 
 
 def create_repitched_txt_from_ultrastar_data(
-        input_file: str, note_numbers: list[int], output_repitched_ultrastar: str
+        input_file: str, note_numbers: list[int | None], output_repitched_ultrastar: str
 ) -> None:
     """Creates a repitched ultrastar txt file from the original one"""
     # todo: just add '_repitched' to input_file
@@ -364,7 +382,12 @@ def create_repitched_txt_from_ultrastar_data(
     # todo: just add '_repitched' to input_file
     with open(output_repitched_ultrastar, "w", encoding=FILE_ENCODING) as file:
         for line in txt:
-            if line.startswith(f"{UltrastarTxtNoteTypeTag.NORMAL.value} "):
+            if line.startswith((
+                    f"{UltrastarTxtNoteTypeTag.FREESTYLE.value} ",
+                    f"{UltrastarTxtNoteTypeTag.NORMAL.value} ",
+                    f"{UltrastarTxtNoteTypeTag.GOLDEN.value} ",
+                    f"{UltrastarTxtNoteTypeTag.RAP.value} ",
+                    f"{UltrastarTxtNoteTypeTag.RAP_GOLDEN.value} ")):
                 parts = re.findall(r"\S+|\s+", line)
                 # between are whitespaces
                 # [0] :
@@ -372,10 +395,16 @@ def create_repitched_txt_from_ultrastar_data(
                 # [4] duration
                 # [6] pitch
                 # [8] word
-                parts[6] = str(note_numbers[i])
+                note_number = note_numbers[i]
+                i += 1
+                if note_number is None:
+                    word = parts[8].strip() if len(parts) > 8 else ""
+                    print(f"{ULTRASINGER_HEAD} WARNING: skipping repitched UltraStar note [{i - 1}] "
+                          f"word={word!r}")
+                    continue
+                parts[6] = str(note_number)
                 delimiter = ""
                 file.write(delimiter.join(parts))
-                i += 1
             else:
                 file.write(line)
 

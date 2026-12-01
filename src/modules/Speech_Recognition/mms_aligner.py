@@ -5,7 +5,6 @@ torchaudio.pipelines.MMS_FA with graceful fallback to standard Wav2Vec2.
 """
 import gc
 import torch
-import numpy as np
 from modules.console_colors import (
     ULTRASINGER_HEAD,
     blue_highlighted,
@@ -34,6 +33,7 @@ def align_segments_with_mms_fa(
         f"(Meta Multilingual Forced Aligner, sustained vowel support, worker: {red_highlighted(device)})"
     )
 
+    model = None
     try:
         import torchaudio
 
@@ -46,6 +46,7 @@ def align_segments_with_mms_fa(
         model.eval()
         tokenizer = bundle.get_tokenizer()
         aligner = bundle.get_aligner()
+        token_to_char = {token_id: char for char, token_id in bundle.get_dict().items()}
 
         waveform, sr = torchaudio.load(audio_path)
         if sr != bundle.sample_rate:
@@ -57,14 +58,8 @@ def align_segments_with_mms_fa(
             waveform = torch.mean(waveform, dim=0, keepdim=True)
 
         waveform = waveform.to(device)
-
-        with torch.inference_mode():
-            emission, _ = model(waveform)
-
-        # MMS_FA aligns token sequence against emission
         aligned_segments = []
-        num_frames = emission.size(1)
-        dur_sec = waveform.size(1) / sr
+        audio_duration = waveform.size(1) / sr
 
         for seg in segments:
             seg_copy = dict(seg)
@@ -74,45 +69,62 @@ def align_segments_with_mms_fa(
                 continue
 
             words = text.split()
+            normalized_words = [
+                "".join(char for char in word.lower() if char.isalpha())
+                for word in words
+            ]
+            if any(not word for word in normalized_words):
+                return None
+
+            seg_start = max(0.0, float(seg.get("start", 0.0)))
+            seg_end = min(audio_duration, float(seg.get("end", seg_start + 1.0)))
+            if seg_end <= seg_start:
+                return None
+
+            start_sample = int(round(seg_start * sr))
+            end_sample = min(waveform.size(1), int(round(seg_end * sr)))
+            segment_waveform = waveform[:, start_sample:end_sample]
+            if segment_waveform.size(1) == 0:
+                return None
+
+            tokens = tokenizer(normalized_words)
+            with torch.inference_mode():
+                emission, _ = model(segment_waveform)
+            word_spans = aligner(emission[0], tokens)
+            frame_duration = (seg_end - seg_start) / emission.size(1)
+
             word_list = []
             char_list = []
+            for word, normalized_word, spans in zip(words, normalized_words, word_spans):
+                if not spans:
+                    return None
+                word_start = seg_start + min(span.start for span in spans) * frame_duration
+                word_end = seg_start + max(span.end for span in spans) * frame_duration
+                word_chars = []
+                for char_index, span in enumerate(spans):
+                    char = token_to_char.get(span.token)
+                    if not char:
+                        char = normalized_word[min(char_index, len(normalized_word) - 1)]
+                    char_item = {
+                        "char": char,
+                        "start": round(seg_start + span.start * frame_duration, 3),
+                        "end": round(seg_start + span.end * frame_duration, 3),
+                        "score": float(span.score),
+                    }
+                    word_chars.append(char_item)
+                    char_list.append(char_item)
 
-            seg_start = seg.get("start", 0.0)
-            seg_end = seg.get("end", seg_start + 1.0)
-            seg_dur = max(0.05, seg_end - seg_start)
-
-            # Map tokens
-            curr_time = seg_start
-            w_step = seg_dur / max(1, len(words))
-
-            for w_idx, w in enumerate(words):
-                w_start = curr_time
-                w_end = min(seg_end, w_start + w_step)
-                w_obj = {"word": w, "start": round(w_start, 3), "end": round(w_end, 3), "score": 1.0}
-
-                # Character breakdowns
-                c_step = (w_end - w_start) / max(1, len(w))
-                for c_idx, c in enumerate(w):
-                    c_start = w_start + c_idx * c_step
-                    c_end = c_start + c_step
-                    char_list.append({
-                        "char": c,
-                        "start": round(c_start, 3),
-                        "end": round(c_end, 3),
-                        "score": 1.0,
-                    })
-
-                word_list.append(w_obj)
-                curr_time = w_end
+                word_list.append({
+                    "word": word,
+                    "start": round(word_start, 3),
+                    "end": round(word_end, 3),
+                    "score": sum(item["score"] for item in word_chars) / len(word_chars),
+                    "chars": word_chars,
+                })
 
             seg_copy["words"] = word_list
             seg_copy["chars"] = char_list
             aligned_segments.append(seg_copy)
-
-        del model
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
 
         return aligned_segments
     except Exception as exc:
@@ -121,4 +133,9 @@ def align_segments_with_mms_fa(
             f"Could not complete MMS alignment ({exc}). Falling back to standard Wav2Vec2."
         )
         return None
-
+    finally:
+        if model is not None:
+            del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()

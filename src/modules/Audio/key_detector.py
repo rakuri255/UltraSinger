@@ -105,7 +105,8 @@ def detect_dominant_chords_timeline(
 
     while curr_t < t_max:
         next_t = min(t_max, curr_t + max(0.25, window_sec))
-        mask = (t_arr >= curr_t) & (t_arr <= next_t)
+        is_last_window = next_t >= t_max
+        mask = (t_arr >= curr_t) & ((t_arr <= next_t) if is_last_window else (t_arr < next_t))
         if np.any(mask):
             c_vec = np.mean(c_mat[:, mask], axis=1)
             norm = float(np.linalg.norm(c_vec))
@@ -146,9 +147,49 @@ def detect_key_from_audio(audio_path: str) -> tuple[str, str]:
     """
     print(f"{ULTRASINGER_HEAD} Detecting musical key")
 
-    y, sr = librosa.load(audio_path, sr=None, duration=60.0)  # Analyze first 60 seconds
-    chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
-    best_key, best_mode = detect_key_from_chroma(chroma)
+    # Analyze the whole song. Only looking at the beginning is unreliable, because the
+    # processed vocal track is muted where nobody sings (often the whole intro).
+    y, sr = librosa.load(audio_path, sr=22050)
+    hop_length = 512
+    chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=hop_length)
+
+    # Ignore silent (muted) frames, their chroma is just noise
+    rms = librosa.feature.rms(y=y, frame_length=2048, hop_length=hop_length)[0]
+    frame_count = min(chroma.shape[1], rms.shape[0])
+    voiced = rms[:frame_count] > 1e-3
+    if np.count_nonzero(voiced) > 10:
+        chroma = chroma[:, :frame_count][:, voiced]
+
+    chroma_avg = np.mean(chroma, axis=1)
+    chroma_avg = chroma_avg / np.sum(chroma_avg)
+
+    # Krumhansl-Schmuckler key profiles. Unlike binary scale templates they weight the
+    # tonic/fifth higher, which makes the result much more stable and allows to
+    # distinguish relative major/minor keys.
+    major_template = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
+    minor_template = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+
+    best_correlation = -1
+    best_key = None
+    best_mode = None
+
+    # Try all 12 keys
+    for shift in range(12):
+        shifted_major = np.roll(major_template, shift)
+        shifted_minor = np.roll(minor_template, shift)
+
+        major_corr = np.corrcoef(chroma_avg, shifted_major)[0, 1]
+        minor_corr = np.corrcoef(chroma_avg, shifted_minor)[0, 1]
+
+        if major_corr > best_correlation:
+            best_correlation = major_corr
+            best_key = NOTE_NAMES[shift]
+            best_mode = 'major'
+
+        if minor_corr > best_correlation:
+            best_correlation = minor_corr
+            best_key = NOTE_NAMES[shift]
+            best_mode = 'minor'
 
     print(f"{ULTRASINGER_HEAD} Detected key: {blue_highlighted(best_key)} {blue_highlighted(best_mode)}")
     return best_key, best_mode

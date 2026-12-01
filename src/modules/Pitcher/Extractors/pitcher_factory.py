@@ -12,9 +12,11 @@ class PitcherFactory:
     _PITCHERS = {
         "swiftf0": SwiftF0Pitcher,
         "swift-f0": SwiftF0Pitcher,
+        "swift_f0": SwiftF0Pitcher,
         "crepe": CrepePitcher,
         "rmvpe": RMVPEPitcher,
         "basic-pitch": BasicPitchExtractor,
+        "basic_pitch": BasicPitchExtractor,
         "basicpitch": BasicPitchExtractor,
     }
 

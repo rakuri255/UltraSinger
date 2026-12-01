@@ -28,38 +28,26 @@ STRICT_REGIONAL_MAP = {
 def language_check(language="en") -> str | None:
     """Check if language is supported"""
     clean_lang = (language or "en").lower().strip().replace("-", "_")
-    base_lang = clean_lang.split("_")[0]
-    if base_lang == "es":
-        print(f"{ULTRASINGER_HEAD} Hyphenate using language code: {blue_highlighted('es_ES')}")
-        return "es_ES"
-    if base_lang == "en":
-        print(f"{ULTRASINGER_HEAD} Hyphenate using language code: {blue_highlighted('en_US')}")
-        return "en_US"
+    parts = clean_lang.split("_", 1)
+    base_lang = parts[0]
+    requested_region = f"{base_lang}_{parts[1].upper()}" if len(parts) == 2 else None
+    installed = list(dictools.list_installed())
+    downloadable = list(dictools.LANGUAGES)
+    available = installed + [key for key in downloadable if key not in installed]
 
     lang_region = None
-    installed = dictools.list_installed()
-    installed_region_keys = [i for i in installed if i.startswith(base_lang) and "_" in i]
-    try:
-        # Try to find installed language with region prediction
-        lang_region = next(i for i in installed_region_keys if i == f"{base_lang}_{base_lang.upper()}")
-    except StopIteration:
-            if installed_region_keys:
-                # Take first installed region language
-                lang_region = installed_region_keys[0]
-            else:
-                # Take downloadable language key
-                downloadable_key = [i for i in dictools.LANGUAGES if i.startswith(base_lang)]
-                downloadable_folder_key = [i for i in downloadable_key if i == base_lang]
-                if downloadable_folder_key:
-                    lang_region = downloadable_key[0]
-                else:
-                    try:
-                        # Try to find downloadable language with region prediction
-                        lang_region = next(i for i in downloadable_key if i == f"{base_lang}_{base_lang.upper()}")
-                    except StopIteration:
-                        if downloadable_key:
-                            # Take first installed region language
-                            lang_region = downloadable_key[0]
+    if requested_region and requested_region in available:
+        lang_region = requested_region
+    elif not requested_region:
+        default_region = STRICT_REGIONAL_MAP.get(base_lang)
+        if default_region and default_region in available:
+            lang_region = default_region
+    if lang_region is None:
+        regional_matches = [
+            key for key in available if key.startswith(f"{base_lang}_")
+        ]
+        if regional_matches:
+            lang_region = regional_matches[0]
 
     if lang_region is None:
         return None

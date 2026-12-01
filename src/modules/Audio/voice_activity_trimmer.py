@@ -64,7 +64,7 @@ def trim_syllable_ends_with_energy(
         start_idx = int(np.searchsorted(env_times, data.start))
         end_idx = int(np.searchsorted(env_times, data.end))
 
-        if start_idx >= end_idx or end_idx >= len(env):
+        if start_idx >= end_idx or end_idx > len(env):
             continue
 
         syl_env = env[start_idx:end_idx]

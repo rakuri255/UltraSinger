@@ -19,6 +19,7 @@ class DemucsSeparator(BaseVocalSeparator):
         cache_dir: str,
         device: str = "cpu",
         model_name: str = "htdemucs",
+        skip_cache: bool = False,
     ) -> tuple[str, str]:
         model = model_name or "htdemucs"
         print(

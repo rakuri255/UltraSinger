@@ -2,6 +2,8 @@ try:
     import pretty_midi
 except Exception:
     pretty_midi = None
+from typing import Optional
+
 
 from modules.Midi.MidiSegment import MidiSegment
 from modules.Ultrastar.coverter.ultrastar_converter import midi_note_to_ultrastar_note, ultrastar_note_to_midi_note, \
@@ -10,8 +12,14 @@ from modules.Ultrastar.ultrastar_txt import UltrastarTxtValue
 from modules.console_colors import ULTRASINGER_HEAD
 
 
-def convert_midi_note_to_ultrastar_note(midi_segment: MidiSegment, octave_offset: int = 0) -> int:
-    """Convert midi notes to ultrastar notes with optional octave offset"""
+def convert_midi_note_to_ultrastar_note(
+    midi_segment: MidiSegment,
+    octave_offset: int = 0,
+) -> Optional[int]:
+    """Convert a valid MIDI segment to an UltraStar pitch."""
+    if not midi_segment.note or midi_segment.end <= midi_segment.start:
+        return None
+
     clean_note = str(midi_segment.note).replace("♯", "#").replace("♭", "b")
     note_number = pretty_midi.note_name_to_number(clean_note)
     ultrastar_note = midi_note_to_ultrastar_note(note_number, octave_offset)
@@ -34,7 +42,7 @@ def convert_ultrastar_to_midi_instrument(ultrastar_class: UltrastarTxtValue) -> 
     return instrument
 
 
-def convert_midi_notes_to_ultrastar_notes(midi_segments: list[MidiSegment]) -> list[int]:
+def convert_midi_notes_to_ultrastar_notes(midi_segments: list[MidiSegment]) -> list[Optional[int]]:
     """Convert midi notes to ultrastar notes"""
     print(f"{ULTRASINGER_HEAD} Creating Ultrastar notes from midi data")
 

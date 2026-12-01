@@ -1,5 +1,4 @@
 """SCNet (Sparse Compression Network) Vocal Separation Strategy."""
-import os
 from modules.console_colors import (
     ULTRASINGER_HEAD,
     blue_highlighted,
@@ -22,6 +21,7 @@ class SCNetSeparator(BaseVocalSeparator):
         cache_dir: str,
         device: str = "cpu",
         model_name: str = None,
+        skip_cache: bool = False,
     ) -> tuple[str, str]:
         target_model = model_name or self.DEFAULT_SCNET_MODEL
         print(
@@ -36,6 +36,7 @@ class SCNetSeparator(BaseVocalSeparator):
                 cache_dir=cache_dir,
                 device=device,
                 model_name=target_model,
+                skip_cache=skip_cache,
             )
         except Exception as exc:
             print(
@@ -48,15 +49,10 @@ class SCNetSeparator(BaseVocalSeparator):
                     cache_dir=cache_dir,
                     device=device,
                     model_name=self.YAML_SCNET_MODEL,
+                    skip_cache=skip_cache,
                 )
             except Exception as inner_exc:
-                print(
-                    f"{ULTRASINGER_HEAD} {gold_highlighted('Falling back to default BS-Roformer:')} ({inner_exc})"
-                )
-                return bs_sep.separate(
-                    input_audio_path=input_audio_path,
-                    cache_dir=cache_dir,
-                    device=device,
-                    model_name=BSRoformerSeparator.DEFAULT_MODEL,
-                )
-
+                raise RuntimeError(
+                    f"SCNet separation failed for '{target_model}' and "
+                    f"'{self.YAML_SCNET_MODEL}'."
+                ) from inner_exc

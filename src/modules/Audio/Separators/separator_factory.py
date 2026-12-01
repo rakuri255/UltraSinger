@@ -7,6 +7,26 @@ from modules.Audio.Separators.scnet_separator import SCNetSeparator
 from modules.Audio.Separators.htdemucs_separator import HTDemucsSeparator
 
 
+class KimVocalSeparator(BSRoformerSeparator):
+    """BS-Roformer wrapper that selects the Kim vocal model by default."""
+
+    def separate(
+        self,
+        input_audio_path: str,
+        cache_dir: str,
+        device: str = "cpu",
+        model_name: str = None,
+        skip_cache: bool = False,
+    ):
+        return super().separate(
+            input_audio_path,
+            cache_dir,
+            device=device,
+            model_name=model_name or self.KIM_VOCAL_2_MODEL,
+            skip_cache=skip_cache,
+        )
+
+
 class SeparatorFactory:
     """Factory for creating vocal separator instances based on strategy name."""
 
@@ -25,7 +45,8 @@ class SeparatorFactory:
         "htdemucs": HTDemucsSeparator,
         "htdemucs_ft": HTDemucsSeparator,
         "htdemucs_6s": HTDemucsSeparator,
-        "kim-vocal": BSRoformerSeparator,
+        "kim-vocal": KimVocalSeparator,
+        "kim_vocal": KimVocalSeparator,
     }
 
     @classmethod
@@ -42,4 +63,3 @@ class SeparatorFactory:
     @classmethod
     def available_separators(cls) -> list[str]:
         return ["bs_roformer", "mel_roformer", "htdemucs", "scnet", "demucs"]
-

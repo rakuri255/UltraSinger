@@ -185,7 +185,7 @@ UltraSinger features a modular **Strategy & Factory** pattern allowing surgical 
 | **Phonetic Aligner** | `--aligner-engine` | `wav2vec2`<br/>`mms_fa` | `wav2vec2` | • `wav2vec2`: Millisecond WhisperX CTC aligner.<br/>• `mms_fa`: Meta multilingual aligner for sustained vocals ($> 3\text{ s}$). |
 | **3. Pitch Estimation (F0)** | `--pitch-engine`<br/>`--pitcher` | `rmvpe`<br/>`crepe`<br/>`swiftf0`<br/>`basic-pitch` | `rmvpe` | • `rmvpe`: RVC neural model robust against breath artifacts.<br/>• `crepe`: 22M parameter CNN with continuous resolution. |
 | **MIDI Extraction** | `--midi-engine` | `basic_pitch`<br/>`some`<br/>`omnizart` | `basic_pitch` | • `basic_pitch`: Spotify ICASSP 2022 ONNX engine.<br/>• `some`: Syllable-oriented singing MIDI extractor.<br/>• `omnizart`: Polyphonic multi-timbre acoustic transcription. |
-| **Expressive Humanization** | `--magenta-humanize` | Flag (`True`/`False`) | `False` | Modulates micro-timing ($\pm 5\text{--}15\text{ ms}$) and dynamics to avoid mechanical rigidity. |
+| **MIDI Timing Variation** | `--magenta-humanize` | Flag (`True`/`False`) | `False` | Applies deterministic micro-timing variation while preserving pitch and lyric metadata; it does not use a Magenta model or alter dynamics. |
 | **4. Duet Diarization** | `--duet-engine` | `mfcc_kmeans`<br/>`ecapa_embeddings` | `mfcc_kmeans` | • `mfcc_kmeans`: 13 MFCC formants + IACC/CSR spatial metrics.<br/>• `ecapa_embeddings`: SpeechBrain 192-dim d-vector clustering. |
 | **Post-Processing QA** | `--autocorrect` | Flag | Off | Runs the 7-equation acoustic calibration and official USDX scoring simulation on existing `.txt`. |
 | **Quick Lyrics Preview** | `--to_whisper_out` | Flag | Off | Fast mode: separates audio and exports `whisper.txt` transcription without waiting for pitch tracking. |
@@ -221,7 +221,7 @@ python3 UltraSinger.py -i "/output/Artist - Song/Artist - Song.txt" --autocorrec
 ---
 
 ### Profile 2: Surgical Vocal Studio with De-Reverb (⭐ 9.8/10 SOTA Master)
-Master studio quality with psychoacoustic vocal isolation, room de-reverberation, Meta MMS-FA alignment for sustained vocals, RMVPE neural pitch tracking, and Magenta dynamic humanization:
+Master studio quality with psychoacoustic vocal isolation, room de-reverberation, Meta MMS-FA alignment for sustained vocals, RMVPE neural pitch tracking, and deterministic MIDI timing variation:
 ```bash
 # Step 1: Master Studio Generation
 python3 UltraSinger.py -i "/input/Artist - Song" -o "/output" \
@@ -361,7 +361,7 @@ _Not all options working now!_
     --pitch-engine          Pitch tracker: rmvpe|crepe|swiftf0|basic-pitch >> ((default) is rmvpe)
     --crepe_model           CREPE model capacity: tiny|small|medium|large|full >> ((default) is full)
     --midi-engine           MIDI extractor: basic_pitch|some|omnizart >> ((default) is basic_pitch)
-    --magenta-humanize      Enable dynamic velocity and micro-timing humanization
+    --magenta-humanize      Apply deterministic MIDI timing variation (no Magenta model or dynamics)
     --disable_melismas      Disable melisma detection (force 1 solid note per syllable)
     --melisma_threshold     Minimum semitone deviation to split melisma note >> ((default) is 1.8)
     --quantize_to_key       Quantize notes to detected musical key >> ((default) is enabled)
@@ -377,9 +377,13 @@ _Not all options working now!_
     --to_whisper_out        Quick mode: export whisper.txt transcription and skip pitch extraction
     --keep_cache            Keep cache folder after creation. Cache folder is removed by default.
     --plot                  Enable creation of visual QA plots. Plots are disabled by default.
+    --cache_override_path PATH
+                            Cache root folder. Each input version uses its own subfolder.
+    --quantize_to_key       Quantize notes to detected musical key. Removes pitch slides and out-of-key notes. >> ((default) is enabled)
     --format_version        0.3.0|1.0.0|1.1.0|1.2.0 >> ((default) is 1.2.0)
     --musescore_path        Path to MuseScore executable
     --ffmpeg                Path to ffmpeg and ffprobe executable
+    --metadata_source       auto|tags|musicbrainz - where artist, title, year and genre come from >> ((default) is auto)
 
     [yt-dlp]
     --cookiefile            File name where cookies should be read from
@@ -406,6 +410,9 @@ default (Full Automatic Mode) - Creates all, depending on command line options
 ```commandline
 -i "input/music.mp3"
 ```
+
+Artist, title, year and genre are taken from the embedded tags of the file (ID3 or other container tags) and are used to search [MusicBrainz](https://musicbrainz.org/). If MusicBrainz finds nothing, the embedded tags are used. Without tags, the file name (`Artist - Title.mp3`) is used for the search.
+Use `--metadata_source tags` to only use the embedded tags (no MusicBrainz lookup) or `--metadata_source musicbrainz` to ignore them.
 
 ##### Youtube
 
@@ -533,6 +540,11 @@ Also check your GPU CUDA support. See [CUDA support](https://gist.github.com/sta
 For manual installation, you can use:
 ```bash
 uv pip install --index-url https://download.pytorch.org/whl/cu121 torch torchvision torchaudio
+```
+
+To enable the optional ECAPA-TDNN duet diarization engine, install the `duet` extra:
+```bash
+uv sync --extra duet
 ```
 
 #### Crashes due to low VRAM

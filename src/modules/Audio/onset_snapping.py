@@ -16,7 +16,7 @@ from modules.console_colors import (
 )
 from modules.Speech_Recognition.TranscribedData import TranscribedData
 
-_onset_cache: dict[str, np.ndarray] = {}
+_onset_cache: dict[tuple[str, int, int, int, float], np.ndarray] = {}
 
 
 def get_consonant_onset_lead(syllable_text: str) -> float:
@@ -59,12 +59,14 @@ def detect_vocal_onsets(
     - SuperFlux mel spectrogram-based onset strength (harmonic vocal attacks)
     - Backtracking to the nearest preceding energy local minimum
     """
-    if audio_path in _onset_cache:
-        return _onset_cache[audio_path]
-
     if not os.path.isfile(audio_path):
         print(f"{ULTRASINGER_HEAD} {red_highlighted('Warning:')} Audio file not found for onset detection: {audio_path}")
         return np.array([], dtype=float)
+
+    stat = os.stat(audio_path)
+    cache_key = (os.path.abspath(audio_path), stat.st_size, stat.st_mtime_ns, sr, delta)
+    if cache_key in _onset_cache:
+        return _onset_cache[cache_key]
 
     try:
         y, sr_actual = librosa.load(audio_path, sr=sr, mono=True)
@@ -125,7 +127,7 @@ def detect_vocal_onsets(
     )
 
     onset_times = librosa.frames_to_time(onset_frames, sr=sr_actual, hop_length=256)
-    _onset_cache[audio_path] = onset_times
+    _onset_cache[cache_key] = onset_times
     return onset_times
 
 
@@ -231,7 +233,10 @@ def snap_transcribed_data_to_onsets(
             try:
                 from modules.Audio.bic_segmenter import refine_onset_with_bic
                 refined_t = refine_onset_with_bic(audio_path, target_start, window_ms=40.0)
-                if refined_t >= prev_end_limit:
+                if (
+                    refined_t >= prev_end_limit
+                    and abs(refined_t - start) <= window_sec
+                ):
                     target_start = refined_t
             except Exception:
                 pass

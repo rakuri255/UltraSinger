@@ -22,6 +22,7 @@ class MelRoformerSeparator(BSRoformerSeparator):
         cache_dir: str,
         device: str = "cpu",
         model_name: str = None,
+        skip_cache: bool = False,
     ) -> tuple[str, str]:
         target_model = model_name or self.DEFAULT_MEL_MODEL
         print(
@@ -36,7 +37,11 @@ class MelRoformerSeparator(BSRoformerSeparator):
         std_vocals = os.path.join(out_dir, "vocals.wav")
         std_instrumental = os.path.join(out_dir, "no_vocals.wav")
 
-        if os.path.isfile(std_vocals) and os.path.isfile(std_instrumental):
+        if (
+            not skip_cache
+            and os.path.isfile(std_vocals)
+            and os.path.isfile(std_instrumental)
+        ):
             return std_vocals, std_instrumental
 
         bs_sep = BSRoformerSeparator()
@@ -46,6 +51,7 @@ class MelRoformerSeparator(BSRoformerSeparator):
                 cache_dir=cache_dir,
                 device=device,
                 model_name=target_model,
+                skip_cache=skip_cache,
             )
         except Exception as exc:
             print(
@@ -58,6 +64,7 @@ class MelRoformerSeparator(BSRoformerSeparator):
                     cache_dir=cache_dir,
                     device=device,
                     model_name=self.FALLBACK_MEL_MODEL,
+                    skip_cache=skip_cache,
                 )
             except Exception as inner_exc:
                 print(
@@ -68,5 +75,5 @@ class MelRoformerSeparator(BSRoformerSeparator):
                     cache_dir=cache_dir,
                     device=device,
                     model_name=BSRoformerSeparator.DEFAULT_MODEL,
+                    skip_cache=skip_cache,
                 )
-

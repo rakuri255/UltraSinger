@@ -50,6 +50,7 @@ dependencies = [
 windows = []
 linux = []
 macos = []
+duet = ["speechbrain>=1.0"]
 dev = ["pytest", "isort", "black", "pylint"]
 
 [dependency-groups]

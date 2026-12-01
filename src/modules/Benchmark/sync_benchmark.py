@@ -71,7 +71,7 @@ def normalize_syllable(text: str) -> str:
     """Lowercase, strip accents and non-alphanumerics."""
     nfkd = unicodedata.normalize("NFKD", text.lower())
     no_acc = "".join(c for c in nfkd if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]", "", no_acc)
+    return "".join(char for char in no_acc if char.isalnum())
 
 
 def parse_ultrastar(path: str) -> UltraStarSong:
@@ -95,7 +95,7 @@ def parse_ultrastar(path: str) -> UltraStarSong:
         if line[0] == "E":
             break
         if line[0] in (":", "*", "F", "R", "G"):
-            parts = line.split(" ", 4)
+            parts = line.split(None, 4)
             if len(parts) < 4:
                 continue
             try:
@@ -115,7 +115,7 @@ def parse_ultrastar(path: str) -> UltraStarSong:
         t_s = gap / 1000.0 + s_b * beat_sec
         t_e = t_s + d_b * beat_sec
         norm = normalize_syllable(word)
-        if not norm and song.notes:
+        if not norm and song.notes and song.notes[-1].line_idx == l_idx:
             # Melisma '~' (or empty): extend previous syllable
             song.notes[-1].t_end = max(song.notes[-1].t_end, t_e)
             continue
@@ -388,7 +388,10 @@ def main(argv: List[str]) -> int:
     json_out = None
     if "--json" in argv:
         k = argv.index("--json")
-        json_out = argv[k + 1] if k + 1 < len(argv) else None
+        if k + 1 >= len(argv) or argv[k + 1].startswith("--"):
+            print("Error: --json requires an output filename.")
+            return 2
+        json_out = argv[k + 1]
         argv = argv[:k] + argv[k + 2:]
     rep = run_benchmark(argv[0], argv[1], json_out)
     print(format_report(rep, title=argv[1]))

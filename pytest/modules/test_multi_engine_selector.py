@@ -61,6 +61,13 @@ class TestMultiEngineSelector(unittest.TestCase):
         self.assertTrue(parsed.magenta_humanize)
         self.assertEqual(parsed.duet_engine, "ecapa_embeddings")
 
+    def test_basic_pitch_alias_and_explicit_genre_parsing(self):
+        parsed = UltraSinger.init_settings([
+            "-i", "dummy.mp3", "--pitch-engine", "basic-pitch", "--genre", "Pop"
+        ])
+        self.assertEqual(parsed.pitcher, "basic_pitch")
+        self.assertTrue(parsed.genre_explicit)
+
     def test_separator_factory_instantiation(self):
         """Verifies SeparatorFactory instantiates all supported concrete separator strategies."""
         self.assertIsInstance(SeparatorFactory.get_separator("bs_roformer"), BSRoformerSeparator)
@@ -96,6 +103,8 @@ class TestMultiEngineSelector(unittest.TestCase):
         # Check minimum duration floor >= 45ms
         for seg in humanized:
             self.assertGreaterEqual(seg.end - seg.start, 0.045)
+            self.assertTrue(humanized[0].is_word_end)
+            self.assertFalse(humanized[0].is_line_end)
 
     def test_dereverb_filter_none_noop(self):
         """Verifies apply_dereverb_filter with 'none' cleanly bypasses without errors."""
@@ -138,4 +147,3 @@ class TestMultiEngineSelector(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

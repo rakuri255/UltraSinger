@@ -37,6 +37,7 @@ class TestGenreFormatAndParse(unittest.TestCase):
     def test_ultrastar_parser_reads_genre(self):
         content = (
             "#ARTIST:Test Artist\n"
+            "#ARTISTE:Not the artist tag\n"
             "#TITLE:Test Title\n"
             "#GENRE:Merengue/House/Hip Hop\n"
             "#YEAR:1993\n"
@@ -67,4 +68,3 @@ class TestGenreFormatAndParse(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

@@ -347,6 +347,7 @@ def split_genre_tokens(genre_str: str) -> list[str]:
     """Split genre string into individual genre tokens, supporting delimiters like /, ;, +, &, and commas."""
     if not genre_str:
         return []
+    genre_str = re.sub(r"\bR\s*&\s*B\b", "RNB", genre_str, flags=re.IGNORECASE)
     temp = re.sub(r'\s+&\s+', ',', genre_str)
     temp = re.sub(r'[/;+]', ',', temp)
     temp = re.sub(r'\s+(?:and|feat\.?|y)\s+', ',', temp, flags=re.IGNORECASE)

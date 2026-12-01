@@ -44,7 +44,8 @@ def group_midi_segments_into_phrases(
         else:
             silence = 0.0
 
-        if not segment.word.endswith(" "):
+        is_word_end = getattr(segment, "is_word_end", segment.word.endswith(" "))
+        if not is_word_end:
             separated_word_silence.append(silence)
             continue
 

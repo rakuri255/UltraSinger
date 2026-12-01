@@ -42,6 +42,7 @@ from modules.console_colors import (
     bright_green_highlighted,
 )
 from modules.Midi.midi_creator import (
+    apply_extracted_midi_notes,
     create_midi_segments_from_transcribed_data,
     create_repitched_midi_segments_from_ultrastar_txt,
     create_midi_file,
@@ -71,7 +72,7 @@ from modules.Ultrastar.ultrastar_parser import parse_ultrastar_txt
 from modules.common_print import print_support, print_help, print_version
 from modules.os_helper import check_file_exists, get_unused_song_output_dir
 from modules.plot import create_plots
-from modules.musicbrainz_client import search_musicbrainz
+from modules.musicbrainz_client import search_musicbrainz, SongInfo
 from modules.sheet import create_sheet
 from modules.ProcessData import ProcessData, ProcessDataPaths, MediaInfo
 from modules.DeviceDetection.device_detection import check_gpu_support
@@ -81,6 +82,7 @@ from modules.ffmpeg_helper import (
     get_ffmpeg_and_ffprobe_paths,
     is_video_file,
     separate_audio_video,
+    get_media_tags,
 )
 
 from Settings import Settings
@@ -113,23 +115,35 @@ def align_syllables_by_chars(data: TranscribedData, syllables: list[str]) -> lis
 
     # Resolve boundaries into contiguous, non-inverted segments with semi-Markov duration floor (Phase 1)
     resolved = []
-    curr_start = data.start
-    min_syl_dur = 0.045
+    word_start = float(data.start)
+    word_end = max(word_start, float(data.end))
+    min_syl_dur = min(0.045, (word_end - word_start) / len(syllables))
+    curr_start = word_start
     for s_idx, (s_start, s_end) in enumerate(syllable_times):
         is_last = (s_idx == len(syllables) - 1)
-        actual_start = s_start if (s_start is not None and s_start >= curr_start) else curr_start
+        remaining_syllables = len(syllables) - s_idx - 1
+        latest_start = word_end - min_syl_dur * (remaining_syllables + 1)
+        proposed_start = s_start if s_start is not None else curr_start
+        actual_start = min(latest_start, max(curr_start, proposed_start))
 
         if is_last:
-            actual_end = max(actual_start + min_syl_dur, data.end)
-        elif s_idx + 1 < len(syllable_times) and syllable_times[s_idx + 1][0] is not None:
-            actual_end = max(actual_start + min_syl_dur, syllable_times[s_idx + 1][0])
-        elif s_end is not None and s_end > actual_start:
-            actual_end = max(actual_start + min_syl_dur, s_end)
+            actual_end = word_end
         else:
-            actual_end = actual_start + 0.06
-
-        if actual_end <= actual_start:
-            actual_end = actual_start + min_syl_dur
+            if (
+                s_idx + 1 < len(syllable_times)
+                and syllable_times[s_idx + 1][0] is not None
+            ):
+                proposed_end = max(
+                    actual_start + min_syl_dur,
+                    syllable_times[s_idx + 1][0],
+                )
+            elif s_end is not None and s_end > actual_start:
+                proposed_end = max(actual_start + min_syl_dur, s_end)
+            else:
+                proposed_end = actual_start + 0.06
+            latest_end = word_end - min_syl_dur * remaining_syllables
+            actual_end = min(latest_end, proposed_end)
+            actual_end = max(actual_start, actual_end)
 
         resolved.append((round(actual_start, 3), round(actual_end, 3)))
         curr_start = actual_end
@@ -260,22 +274,24 @@ def rebalance_monosyllable_prepositions(transcribed_data: list[TranscribedData])
 
                 split_point = float(curr_td.start) + prep_target_dur
                 orig_curr_end = float(curr_td.end)
+                orig_next_start = float(next_td.start)
                 orig_next_end = float(next_td.end)
 
+                next_start = max(split_point, orig_next_start)
                 new_next_end = max(orig_curr_end, orig_next_end)
 
                 # Bound new_next_end to avoid stretching notes into multi-second voids
                 max_allowed_dur = max(next_dur, 1.80)
-                if (new_next_end - split_point) > max_allowed_dur:
-                    new_next_end = split_point + max_allowed_dur
+                if (new_next_end - next_start) > max_allowed_dur:
+                    new_next_end = next_start + max_allowed_dur
 
                 if i + 2 < len(transcribed_data):
                     after_next_start = float(transcribed_data[i + 2].start)
                     if new_next_end > after_next_start:
-                        new_next_end = max(split_point + 0.10, after_next_start - 0.02)
+                        new_next_end = max(next_start, after_next_start - 0.02)
 
                 curr_td.end = split_point
-                next_td.start = split_point
+                next_td.start = next_start
                 next_td.end = new_next_end
                 print(
                     f"{ULTRASINGER_HEAD} {cyan_highlighted('Prosody Rebalance:')} "
@@ -348,23 +364,25 @@ def run() -> tuple[str, Score, Score]:
             orig_genre = settings.genre
             orig_genre_file = settings.genre_file_path
             orig_language = settings.language
-            for idx, s_dir in enumerate(song_dirs):
-                print(f"\n{ULTRASINGER_HEAD} ===================================================")
-                print(f"{ULTRASINGER_HEAD} Processing song [{idx + 1}/{len(song_dirs)}]: {blue_highlighted(os.path.basename(s_dir))}")
-                print(f"{ULTRASINGER_HEAD} ===================================================")
-                settings.input_file_path = s_dir
+            try:
+                for idx, s_dir in enumerate(song_dirs):
+                    print(f"\n{ULTRASINGER_HEAD} ===================================================")
+                    print(f"{ULTRASINGER_HEAD} Processing song [{idx + 1}/{len(song_dirs)}]: {blue_highlighted(os.path.basename(s_dir))}")
+                    print(f"{ULTRASINGER_HEAD} ===================================================")
+                    settings.input_file_path = s_dir
+                    settings.output_folder_path = orig_output
+                    settings.lyrics_file_path = None
+                    settings.genre = orig_genre
+                    settings.genre_file_path = None
+                    settings.language = orig_language
+                    last_result = run_single_song()
+            finally:
+                settings.input_file_path = orig_input
                 settings.output_folder_path = orig_output
-                settings.lyrics_file_path = None
+                settings.lyrics_file_path = orig_lyrics
                 settings.genre = orig_genre
-                settings.genre_file_path = None
+                settings.genre_file_path = orig_genre_file
                 settings.language = orig_language
-                last_result = run_single_song()
-            settings.input_file_path = orig_input
-            settings.output_folder_path = orig_output
-            settings.lyrics_file_path = orig_lyrics
-            settings.genre = orig_genre
-            settings.genre_file_path = orig_genre_file
-            settings.language = orig_language
             return last_result
 
     return run_single_song()
@@ -391,17 +409,18 @@ def run_single_song() -> tuple[str, Score, Score]:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted('Notes will be quantized to the detected musical key')}")
     if not settings.onset_snapping:
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted('Onset snapping will not be applied')}")
-    if settings.separator != "demucs":
-        print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Vocal separator: {settings.separator}')}")
+    if settings.separator_engine != "htdemucs":
+        print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Vocal separator: {settings.separator_engine}')}")
     if settings.pitcher != "swiftf0":
         print(f"{ULTRASINGER_HEAD} {bright_green_highlighted('Option:')} {cyan_highlighted(f'Pitch extractor: {settings.pitcher}')}")
 
     process_data = InitProcessData()
 
-    process_data.process_data_paths.cache_folder_path = (
-        os.path.join(settings.output_folder_path, "cache")
-        if settings.cache_override_path is None
-        else settings.cache_override_path
+    process_data.process_data_paths.cache_folder_path = os_helper.get_cache_folder_path(
+        settings.cache_override_path,
+        settings.output_folder_path,
+        settings.input_file_path,
+        process_data.process_data_paths.audio_output_file_path,
     )
 
     # Create process audio
@@ -430,11 +449,11 @@ def run_single_song() -> tuple[str, Score, Score]:
     if lyrics_file_check and os_helper.check_file_exists(lyrics_file_check):
         from modules.Speech_Recognition.lyrics_aligner import detect_language_from_lyrics
         detected_lyrics_lang = detect_language_from_lyrics(lyrics_file_check, settings.language)
-        if detected_lyrics_lang and detected_lyrics_lang != settings.language:
+        if settings.language is None and detected_lyrics_lang:
             print(
                 f"{ULTRASINGER_HEAD} {gold_highlighted('Lyrics Language Guard:')} "
                 f"Reference lyrics detected as '{blue_highlighted(detected_lyrics_lang)}' "
-                f"(overriding CLI '--language {settings.language}')."
+                "(using the language detected from the reference lyrics)."
             )
             settings.language = detected_lyrics_lang
 
@@ -443,7 +462,11 @@ def run_single_song() -> tuple[str, Score, Score]:
         TranscribeAudio(process_data)
 
     if settings.to_whisper_out:
-        target_dir = os.path.dirname(settings.input_file_path)
+        target_dir = (
+            settings.input_file_path
+            if os.path.isdir(settings.input_file_path)
+            else os.path.dirname(settings.input_file_path)
+        )
         input_whisper_out = os.path.join(target_dir, "whisper.txt")
         export_whisper_transcription_to_file(process_data.transcribed_data, input_whisper_out)
         print(f"\n{ULTRASINGER_HEAD} {green_highlighted('Success:')} Whisper transcription saved to {blue_highlighted(input_whisper_out)}")
@@ -486,6 +509,24 @@ def run_single_song() -> tuple[str, Score, Score]:
             vibrato_freq_range=active_genre_prof.vibrato_freq_range,
             vibrato_max_amplitude_st=active_genre_prof.vibrato_max_amplitude_st,
         )
+        from modules.Midi.Extractors import MidiExtractorFactory
+        midi_extractor = MidiExtractorFactory.get_extractor(settings.midi_engine)
+        midi_audio_path = (
+            process_data.process_data_paths.vocals_audio_file_path
+            if os_helper.check_file_exists(process_data.process_data_paths.vocals_audio_file_path)
+            else process_data.process_data_paths.processing_audio_path
+        )
+        extracted_segments = midi_extractor.extract(midi_audio_path)
+        if extracted_segments:
+            process_data.midi_segments = apply_extracted_midi_notes(
+                process_data.midi_segments,
+                extracted_segments,
+            )
+        else:
+            print(
+                f"{ULTRASINGER_HEAD} MIDI extractor '{settings.midi_engine}' returned no notes; "
+                "keeping pitch-engine estimates."
+            )
     else:
         process_data.midi_segments = create_repitched_midi_segments_from_ultrastar_txt(process_data.pitched_data,
                                                                                        process_data.parsed_file)
@@ -591,7 +632,10 @@ def find_song_audio_in_dir(directory: str) -> str | None:
     """Find the main audio/video file inside a song folder."""
     if not os.path.isdir(directory):
         return None
-    files = [f for f in os.listdir(directory) if os.path.isfile(os.path.join(directory, f))]
+    files = sorted(
+        f for f in os.listdir(directory)
+        if os.path.isfile(os.path.join(directory, f))
+    )
     candidates = []
     audio_exts = ('.mp3', '.wav', '.flac', '.ogg', '.m4a', '.opus', '.mp4', '.mkv')
     ignored = ('[vocals]', '[instrumental]', '[sync_test]', '[karaoke]')
@@ -606,6 +650,11 @@ def find_song_audio_in_dir(directory: str) -> str | None:
     for c in candidates:
         if os.path.splitext(os.path.basename(c))[0].lower() == folder_name:
             return c
+    if len(candidates) > 1:
+        raise ValueError(
+            f"Multiple audio files found in {directory!r}; name the song folder "
+            "to match its recording or select one audio file explicitly."
+        )
     return candidates[0]
 
 
@@ -656,7 +705,7 @@ def InitProcessData():
             if lyrics_path:
                 settings.lyrics_file_path = lyrics_path
             genre_path = find_genre_in_dir(settings.input_file_path)
-            if genre_path:
+            if genre_path and not settings.genre_explicit:
                 settings.genre_file_path = genre_path
                 settings.genre = parse_genre_file(genre_path)
                 print(f"{ULTRASINGER_HEAD} Found musical genre file: {blue_highlighted(settings.genre)} ({genre_path})")
@@ -672,8 +721,9 @@ def InitProcessData():
             genre_path = find_genre_in_dir(parent_dir)
             if genre_path:
                 settings.genre_file_path = genre_path
-                settings.genre = parse_genre_file(genre_path)
-                print(f"{ULTRASINGER_HEAD} Found musical genre file: {blue_highlighted(settings.genre)} ({genre_path})")
+                if not settings.genre_explicit:
+                    settings.genre = parse_genre_file(genre_path)
+                    print(f"{ULTRASINGER_HEAD} Found musical genre file: {blue_highlighted(settings.genre)} ({genre_path})")
 
     settings.input_file_is_ultrastar_txt = settings.input_file_path.endswith(".txt")
     if settings.input_file_is_ultrastar_txt:
@@ -770,7 +820,11 @@ def TranscribeAudio(process_data):
     process_data.transcribed_data = transcription_result.transcribed_data
 
     # Save pure raw Whisper transcription to output/<Song>/whisper.txt before forced alignment
-    if settings.output_folder_path and os_helper.check_if_folder_exists(settings.output_folder_path):
+    if (
+        not settings.to_whisper_out
+        and settings.output_folder_path
+        and os_helper.check_if_folder_exists(settings.output_folder_path)
+    ):
         whisper_out_path = os.path.join(settings.output_folder_path, "whisper.txt")
         export_whisper_transcription_to_file(transcription_result.transcribed_data, whisper_out_path)
         print(f"{ULTRASINGER_HEAD} Raw Whisper transcription saved to {blue_highlighted(whisper_out_path)}")
@@ -865,14 +919,22 @@ def CreateUltraStarTxt(process_data: ProcessData):
     if settings.create_karaoke and version.parse(settings.format_version.value) < version.parse(
             FormatVersion.V1_1_0.value):
         karaoke_output_path = os.path.join(settings.output_folder_path, process_data.basename + " [Karaoke]." + process_data.media_info.audio_extension)
-        convert_audio_format(process_data.process_data_paths.instrumental_audio_file_path, karaoke_output_path)
+        if process_data.process_data_paths.instrumental_audio_file_path:
+            convert_audio_format(process_data.process_data_paths.instrumental_audio_file_path, karaoke_output_path)
+        else:
+            print(f"{ULTRASINGER_HEAD} Skipping karaoke conversion (Bypass mode).")
 
     if version.parse(settings.format_version.value) >= version.parse(FormatVersion.V1_1_0.value):
         instrumental_output_path = os.path.join(settings.output_folder_path,
                                                 process_data.basename + " [Instrumental]." + process_data.media_info.audio_extension)
-        convert_audio_format(process_data.process_data_paths.instrumental_audio_file_path, instrumental_output_path)
+        if process_data.process_data_paths.instrumental_audio_file_path:
+            convert_audio_format(process_data.process_data_paths.instrumental_audio_file_path, instrumental_output_path)
+        else:
+            print(f"{ULTRASINGER_HEAD} Skipping instrumental conversion (Bypass mode).")
+
         vocals_output_path = os.path.join(settings.output_folder_path, process_data.basename + " [Vocals]." + process_data.media_info.audio_extension)
-        convert_audio_format(process_data.process_data_paths.vocals_audio_file_path, vocals_output_path)
+        if process_data.process_data_paths.vocals_audio_file_path:
+            convert_audio_format(process_data.process_data_paths.vocals_audio_file_path, vocals_output_path)
 
     # Create Ultrastar txt
     phrase_player_ids = None
@@ -922,7 +984,8 @@ def CreateUltraStarTxt(process_data: ProcessData):
 
     # Add calculated score to Ultrastar txt
     #Todo: Missing Karaoke
-    ultrastar_writer.add_score_to_ultrastar_txt(ultrastar_file_output, simple_score)
+    if simple_score is not None:
+        ultrastar_writer.add_score_to_ultrastar_txt(ultrastar_file_output, simple_score)
 
     # Create Sync Test Audio (click track for alignment verification)
     if settings.create_click_track and not settings.ignore_audio:
@@ -935,6 +998,7 @@ def CreateUltraStarTxt(process_data: ProcessData):
             if 'vocals_output_path' in locals() and os_helper.check_file_exists(vocals_output_path)
             else process_data.process_data_paths.vocals_audio_file_path
         )
+
         create_sync_click_track(
             vocal_source,
             click_track_output_path,
@@ -951,35 +1015,34 @@ def CreateProcessAudio(process_data) -> str:
     )
     os_helper.create_folder(process_data.process_data_paths.cache_folder_path)
 
-    # Separate vocal from audio
-    audio_separation_folder_path = separate_vocal_from_audio(
-        process_data.process_data_paths.cache_folder_path,
-        process_data.process_data_paths.audio_output_file_path,
-        settings.use_separated_vocal,
-        settings.create_karaoke,
-        settings.pytorch_device,
-        settings.demucs_model,
-        settings.skip_cache_vocal_separation,
-        separator_name=settings.separator_engine or settings.separator,
-        bs_roformer_model=settings.bs_roformer_model,
-        dereverb_engine=settings.dereverb,
-    )
-    process_data.process_data_paths.vocals_audio_file_path = os.path.join(audio_separation_folder_path, "vocals.wav")
-    process_data.process_data_paths.instrumental_audio_file_path = os.path.join(audio_separation_folder_path,
-                                                                                "no_vocals.wav")
-
-    # Free GPU VRAM after separation
-    import gc
-    gc.collect()
-    try:
-        import torch
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-    except Exception:
-        pass
-
     if settings.use_separated_vocal:
+
+        audio_separation_folder_path = separate_vocal_from_audio(
+            process_data.process_data_paths.cache_folder_path,
+            process_data.process_data_paths.audio_output_file_path,
+            settings.use_separated_vocal,
+            settings.create_karaoke,
+            settings.pytorch_device,
+            settings.demucs_model,
+            settings.skip_cache_vocal_separation,
+            separator_name=settings.separator_engine or settings.separator,
+            bs_roformer_model=settings.bs_roformer_model,
+            dereverb_engine=settings.dereverb,
+        )
+        process_data.process_data_paths.vocals_audio_file_path = os.path.join(audio_separation_folder_path, "vocals.wav")
+        process_data.process_data_paths.instrumental_audio_file_path = os.path.join(audio_separation_folder_path, "no_vocals.wav")
+
+        import gc
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+
         input_path = process_data.process_data_paths.vocals_audio_file_path
+
     else:
         input_path = process_data.process_data_paths.audio_output_file_path
 
@@ -987,6 +1050,7 @@ def CreateProcessAudio(process_data) -> str:
     denoised_output_path = os.path.join(
         process_data.process_data_paths.cache_folder_path, process_data.basename + "_denoised.wav"
     )
+
     denoise_vocal_audio(input_path, denoised_output_path, settings.skip_cache_denoise_vocal_audio)
 
     # Convert to mono audio
@@ -1046,27 +1110,18 @@ def transcribe_audio(cache_folder_path: str, processing_audio_path: str) -> Tran
 def extract_artist_title_from_name(name: str) -> tuple[str | None, str | None]:
     """
     Extracts (artist, title) from a filename or directory name.
-    Supports flexible separators: ' - ', ' – ', ' — ', ' _ ', '- ', ' -', or unspaced '-' (with >= 2 chars on each side).
+    Supports common spaced separators without treating title hyphens as artist separators.
     """
     if not name:
         return None, None
     name = name.strip()
 
-    # 1. Spaced separators
-    for sep in [" - ", " – ", " — ", " _ ", "- ", " -"]:
+    for sep in [" - ", " – ", " — ", " _ "]:
         if sep in name:
             parts = name.split(sep, 1)
             p1, p2 = parts[0].strip(), parts[1].strip()
             if p1 and p2:
                 return p1, p2
-
-    # 2. Unspaced hyphen / dash e.g. 'Artist-Title' (requiring >= 2 characters on each side)
-    import re
-    match = re.match(r"^(.{2,}?)[-–—](.{2,})$", name)
-    if match:
-        p1, p2 = match.group(1).strip(), match.group(2).strip()
-        if p1 and p2:
-            return p1, p2
 
     return None, name
 
@@ -1077,53 +1132,79 @@ def infos_from_audio_video_input_file() -> tuple[str, str, str, MediaInfo]:
     basename_without_ext = os.path.splitext(basename)[0].strip()
     parent_dir = os.path.basename(os.path.dirname(settings.input_file_path)).strip()
 
-    artist = None
-    title = None
-
     generic_dirs = {"input", "entrada", "output", "salida", "cache", "music", "audio"}
-
-    # Priority 1: Check audio/video filename
     parsed_artist, parsed_title = extract_artist_title_from_name(basename_without_ext)
-    if parsed_artist:
-        artist, title = parsed_artist, parsed_title
-    else:
-        # Priority 2: If filename had no artist separator, check parent directory name
-        if parent_dir and parent_dir.lower() not in generic_dirs:
-            parent_artist, parent_title = extract_artist_title_from_name(parent_dir)
-            if parent_artist:
-                artist, title = parent_artist, parent_title
-            else:
-                title = parsed_title or parent_title or basename_without_ext
-        else:
-            title = parsed_title or basename_without_ext
+    media_tags = {} if settings.metadata_source == "musicbrainz" else get_media_tags(settings.input_file_path)
+    tag_artist = media_tags.get("artist") or media_tags.get("album_artist")
+    tag_title = media_tags.get("title")
+    tag_date = media_tags.get("date") or media_tags.get("year")
+    tag_genre = media_tags.get("genre")
 
-    user_has_explicit_artist = (artist is not None and len(artist.strip()) > 0)
-    user_has_explicit_title = (title is not None and len(title.strip()) > 0)
+    artist = parsed_artist
+    title = parsed_title or basename_without_ext
+    if not artist and parent_dir and parent_dir.lower() not in generic_dirs:
+        parent_artist, parent_title = extract_artist_title_from_name(parent_dir)
+        if parent_artist:
+            artist = parent_artist
+            title = parent_title or title
 
-    # Search Musicbrainz for metadata (year, cover, genre) unless disabled
-    if settings.disable_musicbrainz:
-        from modules.musicbrainz_client import SongInfo
-        song_info = SongInfo(title=title or basename_without_ext, artist=artist or "Unknown Artist")
+    if tag_artist:
+        artist = tag_artist
+    if tag_title:
+        title = tag_title
+
+    if settings.metadata_source == "tags" or settings.disable_musicbrainz:
+        song_info = SongInfo(title=title, artist=artist or "Unknown Artist")
+        use_file_tags = True
     else:
         song_info = search_musicbrainz(title, artist)
+        use_file_tags = settings.metadata_source == "auto" and song_info.artist == "Unknown Artist"
 
-    # NEVER overwrite user's explicit artist or title with MusicBrainz fuzzy results!
-    if user_has_explicit_artist:
+    if use_file_tags:
+        if tag_artist:
+            song_info.artist = tag_artist
+        if tag_title:
+            song_info.title = tag_title
+        if tag_date and song_info.year is None:
+            song_info.year = tag_date.split("-")[0].strip()
+        if tag_genre and song_info.genres is None:
+            song_info.genres = tag_genre
+
+    if artist:
         song_info.artist = artist
-    if user_has_explicit_title:
+    if title:
         song_info.title = title
 
     artist_name = song_info.artist or "Unknown Artist"
     title_name = song_info.title or title or "Unknown Title"
+    effective_genre = settings.genre if (
+        settings.genre_explicit or settings.genre_file_path or settings.genre != "Pop"
+    ) else (song_info.genres or settings.genre or "Pop")
+    if settings.to_whisper_out:
+        return (
+            basename_without_ext,
+            settings.output_folder_path,
+            settings.input_file_path,
+            MediaInfo(
+                artist=song_info.artist,
+                title=song_info.title,
+                year=song_info.year,
+                genre=effective_genre,
+                cover_url=song_info.cover_url,
+                audio_extension=os.path.splitext(settings.input_file_path)[1].lstrip("."),
+                video_extension=None,
+            ),
+        )
 
     if settings.keep_input_names:
-        # Keep exact input folder name or file basename verbatim
-        if parent_dir and parent_dir.lower() not in generic_dirs:
-            basename_without_ext = parent_dir
+        if os.path.isdir(settings.input_file_path):
+            basename_without_ext = os.path.basename(os.path.normpath(settings.input_file_path))
         else:
-            basename_without_ext = os.path.splitext(basename)[0].strip()
+            basename_without_ext = os.path.splitext(basename)[0]
+        if not basename_without_ext:
+            basename_without_ext = parent_dir
     else:
-        basename_without_ext = f"{artist_name} - {title_name}"
+        basename_without_ext = os_helper.sanitize_filename(f"{artist_name} - {title_name}")
 
     song_folder_output_path = os.path.join(settings.output_folder_path, basename_without_ext)
     if not (settings.keep_cache and os_helper.check_if_folder_exists(song_folder_output_path)):
@@ -1158,8 +1239,6 @@ def infos_from_audio_video_input_file() -> tuple[str, str, str, MediaInfo]:
     if song_info.cover_image_data is not None:
         save_image(song_info.cover_image_data, basename_without_ext, song_folder_output_path)
 
-    effective_genre = settings.genre if (settings.genre_file_path or settings.genre != "Pop") else (song_info.genres or settings.genre or "Pop")
-
     return (
         basename_without_ext,
         song_folder_output_path,
@@ -1181,6 +1260,8 @@ def pitch_audio(
     """Pitch audio"""
 
     pitching_config = f"{settings.pitcher}_{settings.ignore_audio}"
+    if settings.pitcher == "crepe":
+        pitching_config += f"_{settings.crepe_model_capacity}_{settings.crepe_step_size}"
     pitched_data_path = os.path.join(process_data_paths.cache_folder_path, f"{pitching_config}.json")
     cache_available = check_file_exists(pitched_data_path)
 
@@ -1253,8 +1334,6 @@ def remove_cache_folder(cache_folder_path: str) -> None:
 
 def init_settings(argv: list[str]) -> Settings:
     """Init settings"""
-    # Sanitize argv: strip leading/trailing whitespace, non-breaking spaces (\xa0), and filter empty tokens
-    argv = [arg.strip(" \t\r\n\xa0") for arg in argv if arg.strip(" \t\r\n\xa0")]
     long, short = arg_options()
     opts, args = getopt.gnu_getopt(argv, short, long)
     if len(opts) == 0:
@@ -1330,6 +1409,8 @@ def init_settings(argv: list[str]) -> Settings:
             settings.keep_cache = True
         elif opt in ("--musescore_path"):
             settings.musescore_path = arg
+        elif opt in ("--cache_override_path"):
+            settings.cache_override_path = arg
         #Addition of demucs model choice. Work seems to be needed to make sure syntax is same for models. Added error handling for unknown models
         elif opt in ("--demucs"):
             try:
@@ -1389,6 +1470,9 @@ def init_settings(argv: list[str]) -> Settings:
                 sys.exit(1)
             settings.separator_engine = arg_clean
             settings.separator = arg_clean
+            if arg_clean == "mel_roformer":
+                from modules.Audio.Separators.bs_roformer_separator import BSRoformerSeparator
+                settings.bs_roformer_model = BSRoformerSeparator.MEL_BAND_MODEL
         elif opt in ("--dereverb"):
             settings.dereverb = arg.lower().strip()
         elif opt in ("--asr_engine", "--asr-engine"):
@@ -1398,7 +1482,15 @@ def init_settings(argv: list[str]) -> Settings:
             elif "v2" in settings.asr_engine or "large-v2" in settings.asr_engine:
                 settings.whisper_model = WhisperModel.LARGE_V2
         elif opt in ("--aligner_engine", "--aligner-engine"):
-            settings.aligner_engine = arg.lower().strip()
+            aligner = arg.lower().strip().replace("-", "_")
+            valid_aligners = ("wav2vec2", "mms_fa")
+            if aligner not in valid_aligners:
+                print(
+                    f"{ULTRASINGER_HEAD} {red_highlighted('Invalid aligner-engine:')} "
+                    f"{blue_highlighted(arg)}. Options: {', '.join(valid_aligners)}"
+                )
+                sys.exit(1)
+            settings.aligner_engine = aligner
         elif opt in ("--pitch_engine", "--pitch-engine"):
             from modules.Pitcher.Extractors import PitcherFactory
             valid_pitchers = PitcherFactory.available_pitchers()
@@ -1423,11 +1515,12 @@ def init_settings(argv: list[str]) -> Settings:
         elif opt in ("--pitcher"):
             from modules.Pitcher.Extractors import PitcherFactory
             valid_pitchers = PitcherFactory.available_pitchers()
-            if arg.lower() not in valid_pitchers and arg.lower() not in ["swift-f0"]:
+            arg_clean = arg.lower().strip().replace("-", "_")
+            if arg_clean not in [pitcher.replace("-", "_") for pitcher in valid_pitchers]:
                 print(f"{ULTRASINGER_HEAD} {red_highlighted('Invalid pitcher:')} {blue_highlighted(arg)}. Options: {', '.join(valid_pitchers)}")
                 sys.exit(1)
-            settings.pitcher = arg.lower()
-            settings.pitch_engine = arg.lower()
+            settings.pitcher = arg_clean
+            settings.pitch_engine = arg_clean
         elif opt in ("--bs_roformer_model"):
             settings.bs_roformer_model = arg
         elif opt in ("--crepe_model"):
@@ -1448,6 +1541,14 @@ def init_settings(argv: list[str]) -> Settings:
             settings.skip_cache_transcription = True
         elif opt in ("--genre"):
             settings.genre = arg.strip()
+            settings.genre_explicit = True
+        elif opt in ("--metadata_source"):
+            if arg not in ("auto", "tags", "musicbrainz"):
+                print(
+                    f"{ULTRASINGER_HEAD} {red_highlighted('Error: Metadata source')} {blue_highlighted(arg)} {red_highlighted('is not supported. Use auto|tags|musicbrainz.')}"
+                )
+                sys.exit(1)
+            settings.metadata_source = arg
     if settings.output_folder_path == "":
         if settings.input_file_path.startswith("https:"):
             dirname = os.getcwd()
@@ -1486,6 +1587,7 @@ def arg_options():
         "format_version=",
         "keep_cache",
         "musescore_path=",
+        "cache_override_path=",
         "keep_numbers",
         "quantize_to_key",
         "interactive",
@@ -1530,6 +1632,7 @@ def arg_options():
         "autocorrect",
         "autocorreccion",
         "skip_cache_transcription",
+        "metadata_source=",
     ]
     return long, short
 

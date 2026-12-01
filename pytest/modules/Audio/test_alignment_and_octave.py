@@ -58,6 +58,23 @@ class AlignmentAndOctaveTest(unittest.TestCase):
         self.assertAlmostEqual(result[1][0], 1.8, places=2)
         self.assertAlmostEqual(result[1][1], 2.0, places=2)
 
+    def test_syllable_end_never_exceeds_source_word_end(self):
+        data = TranscribedData(
+            word="cama",
+            start=1.0,
+            end=1.5,
+            chars=[
+                {"char": "c", "start": 1.0, "end": 1.2},
+                {"char": "a", "start": 1.2, "end": 1.8},
+                {"char": "m", "start": 1.8, "end": 1.9},
+                {"char": "a", "start": 1.9, "end": 2.0},
+            ],
+        )
+
+        result = align_syllables_by_chars(data, ["ca", "ma"])
+
+        self.assertTrue(all(start < end <= data.end for start, end in result))
+
 
 if __name__ == "__main__":
     unittest.main()

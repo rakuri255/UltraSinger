@@ -12,6 +12,7 @@ class BaseVocalSeparator(ABC):
         cache_dir: str,
         device: str = "cpu",
         model_name: str = None,
+        skip_cache: bool = False,
     ) -> tuple[str, str]:
         """Separates vocals and instrumentals from input audio.
 
@@ -20,6 +21,7 @@ class BaseVocalSeparator(ABC):
             cache_dir: Destination cache folder.
             device: Computing device ('cpu' or 'cuda').
             model_name: Optional model identifier.
+            skip_cache: Whether an existing separation may be reused.
 
         Returns:
             tuple[str, str]: Absolute paths to (vocals.wav, no_vocals.wav).
