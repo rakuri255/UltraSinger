@@ -1,5 +1,6 @@
 """FFmpeg helper module."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -72,21 +73,37 @@ def remove_audio_from_video(input_video_path: str, output_video_path: str) -> No
 
 
 def is_video_file(file_path: str) -> bool:
-    """Check if file contains video streams using ffprobe"""
+    """Check if file contains real video streams using ffprobe.
+
+    Embedded cover art (e.g. an APIC frame in an mp3 or a cover in m4a/flac)
+    is reported by ffprobe as a video stream with the ``attached_pic``
+    disposition. Such streams are ignored, so audio files with cover art are
+    not treated as videos.
+    """
     try:
         _, ffprobe_path = get_ffmpeg_and_ffprobe_paths()
 
         cmd = [
             ffprobe_path,
             "-v", "error",
-            "-select_streams", "v:0",
-            "-show_entries", "stream=codec_type",
-            "-of", "default=noprint_wrappers=1:nokey=1",
+            "-select_streams", "v",
+            "-show_entries", "stream=codec_type:stream_disposition=attached_pic",
+            "-of", "csv=p=0",
             file_path
         ]
 
         result = subprocess.run(cmd, capture_output=True, text=True)
-        return result.returncode == 0 and result.stdout.strip() == "video"
+        if result.returncode != 0:
+            return False
+
+        for line in result.stdout.splitlines():
+            fields = [field.strip() for field in line.split(",")]
+            if not fields or fields[0] != "video":
+                continue
+            attached_pic = fields[1] if len(fields) > 1 else "0"
+            if attached_pic != "1":
+                return True
+        return False
     except Exception:
         return False
 
@@ -166,3 +183,44 @@ def separate_audio_video(video_with_audio_path: str, basename_without_ext: str, 
 
     return audio_file_path, final_video_path, audio_ext, video_ext
 
+
+def get_media_tags(file_path: str) -> dict[str, str]:
+    """Read metadata tags (artist, title, date, genre, ...) using ffprobe.
+
+    Container tags (ID3, MP4, FLAC, ...) are used first. Tags of the audio streams are
+    used as fallback for missing keys, since Ogg (Vorbis/Opus) stores its tags there.
+    Tag names are returned lower-cased. Returns an empty dict on failure.
+    """
+    try:
+        _, ffprobe_path = get_ffmpeg_and_ffprobe_paths()
+
+        cmd = [
+            ffprobe_path,
+            "-v", "error",
+            "-show_entries", "format_tags:stream=codec_type:stream_tags",
+            "-of", "json",
+            file_path
+        ]
+
+        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if result.returncode != 0:
+            return {}
+
+        probe = json.loads(result.stdout)
+        tag_sources = [probe.get("format", {}).get("tags", {})]
+        tag_sources += [
+            stream.get("tags", {})
+            for stream in probe.get("streams", [])
+            if stream.get("codec_type") == "audio"
+        ]
+
+        tags = {}
+        for source in tag_sources:
+            for key, value in source.items():
+                key = str(key).lower()
+                if key in tags or value is None or not str(value).strip():
+                    continue
+                tags[key] = str(value).strip()
+        return tags
+    except Exception:
+        return {}
