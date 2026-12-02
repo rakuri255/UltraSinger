@@ -1,8 +1,6 @@
 """Pitcher module"""
 import numpy as np
 
-from scipy.io import wavfile
-
 from modules.console_colors import ULTRASINGER_HEAD, blue_highlighted
 from modules.Pitcher.pitched_data import PitchedData
 
@@ -20,9 +18,7 @@ def _get_detector():
     global _swift_f0_detector
     if _swift_f0_detector is None:
         from swift_f0 import SwiftF0
-        # Initialize for general music/speech (wide frequency range) fmin=46.875, fmax=2093.75
-        # For speech only: fmin=65, fmax=400
-        _swift_f0_detector = SwiftF0(fmin=46.875, fmax=2093.75, confidence_threshold=0.9)
+        _swift_f0_detector = SwiftF0()
     return _swift_f0_detector
 
 
@@ -50,8 +46,7 @@ def get_pitch_with_swift_f0(
     """
     detector = _get_detector()
 
-    # Detect pitch
-    result = detector.detect_from_array(audio, sample_rate)
+    result = detector.detect(audio, sample_rate, fmin=46.875, fmax=2093.75)
 
     # Convert to PitchedData format
     times = [float(t) for t in result.timestamps]

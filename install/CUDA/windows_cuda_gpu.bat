@@ -82,14 +82,29 @@ if !errorlevel! neq 0 (
     exit /b 1
 )
 
+set "VENV_PYTHON=%CD%\.venv\Scripts\python.exe"
+if not exist "!VENV_PYTHON!" (
+    echo Error: Project virtual environment Python was not found at "!VENV_PYTHON!"
+    pause
+    exit /b 1
+)
+
 echo Installing PyTorch with CUDA support (as recommended by WhisperX)...
 :: First remove any existing torch installation to avoid RECORD file issues
-uv pip uninstall torch torchvision torchaudio -y 2>nul
+uv pip uninstall torch torchvision torchaudio -y --python "!VENV_PYTHON!" 2>nul
 :: Install PyTorch 2.8.0 with CUDA for WhisperX compatibility
 :: This version includes cuDNN 9.x which is compatible with the latest PyTorch
-uv pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128 --force-reinstall
+uv pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128 --force-reinstall --no-deps --python "!VENV_PYTHON!"
 if !errorlevel! neq 0 (
     echo Error during PyTorch installation
+    pause
+    exit /b 1
+)
+
+echo Verifying PyTorch CUDA support...
+"!VENV_PYTHON!" -c "import torch; print('PyTorch:', torch.__version__); print('CUDA build:', torch.version.cuda); print('CUDA available:', torch.cuda.is_available()); assert torch.version.cuda == '12.8', 'Expected the PyTorch CUDA 12.8 build'; assert torch.cuda.is_available(), 'PyTorch cannot access an NVIDIA CUDA device'"
+if !errorlevel! neq 0 (
+    echo Error: PyTorch CUDA verification failed
     pause
     exit /b 1
 )

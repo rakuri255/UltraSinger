@@ -5,7 +5,6 @@ from scipy.io import wavfile
 from modules.console_colors import (
     ULTRASINGER_HEAD,
     blue_highlighted,
-    red_highlighted,
 )
 from modules.Pitcher.Extractors.base_pitcher import BasePitchExtractor
 from modules.Pitcher.pitched_data import PitchedData
@@ -14,20 +13,15 @@ from modules.Pitcher.pitched_data import PitchedData
 class SwiftF0Pitcher(BasePitchExtractor):
     """Fast, lightweight neural pitch detector using SwiftF0."""
 
-    def __init__(self, fmin: float = 46.875, fmax: float = 2093.75, confidence_threshold: float = 0.9):
+    def __init__(self, fmin: float = 46.875, fmax: float = 2093.75):
         self.fmin = fmin
         self.fmax = fmax
-        self.confidence_threshold = confidence_threshold
         self._detector = None
 
     def _get_detector(self):
         if self._detector is None:
             from swift_f0 import SwiftF0
-            self._detector = SwiftF0(
-                fmin=self.fmin,
-                fmax=self.fmax,
-                confidence_threshold=self.confidence_threshold,
-            )
+            self._detector = SwiftF0()
         return self._detector
 
     def extract_pitch(self, audio_path: str, device: str = "cpu") -> PitchedData:
@@ -50,10 +44,13 @@ class SwiftF0Pitcher(BasePitchExtractor):
             audio = audio.astype(np.float32) / 32768.0
 
         detector = self._get_detector()
-        result = detector.detect_from_array(audio, sample_rate)
+        result = detector.detect(audio, sample_rate, fmin=self.fmin, fmax=self.fmax)
 
         times = [float(t) for t in result.timestamps]
         frequencies = [float(f) for f in result.pitch_hz]
-        confidence = [float(c) for c in result.confidence]
+        confidence = [
+            float(c) if 65.0 <= f <= 1050.0 else 0.0
+            for f, c in zip(frequencies, result.confidence)
+        ]
 
         return PitchedData(times, frequencies, confidence)
