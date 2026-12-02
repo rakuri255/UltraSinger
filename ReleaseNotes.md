@@ -1,30 +1,41 @@
 # Version: 0.0.13
 Date: 2026.12.02
 - Changes:
-  - Download Cover from MusicBrainz
-  - Fix selection of whisper model
-  - Added colab notebook
-  - Optimized whisper language check with confidence
-  - Improved arguments, so you dont need to use true or false
-  - Added interactive mode
-  - Use user defined ffmpeg path
-  - Show GPU Name and VRAM
-  - No linebreak before the last 'E' word for UltraStar txt files
-  - Download yt video/audio only once
-  - Support for video as input
-  - Optimise scale detection
-  - Added quantization by key
-  - Changed installer to uv
-  - Drop crepe for SwiftF0
-  - upgrade to python 3.12
-  - Add an option to bypass vocal separation and support shared, input-specific caches with invalidation when source audio changes
-  - Read song metadata from embedded file tags, with configurable MusicBrainz and filename fallback behavior
-  - Avoid treating audio files with embedded cover art as video
-  - Improve Whisper language detection on sung sections, musical key detection stability, and pitch outlier handling
-  - Handle degenerate MIDI segments and invalid UltraStar notes without aborting; fix re-pitch note types, timing drift, and word endings after silence removal
-  - Avoid crashes when score calculation is disabled
-  - Fix YouTube JavaScript challenges with Deno
-  - Improve uv dependency locking and installer compatibility, including paths with spaces and macOS Python version checks
+  - Fix the Whisper model selection
+  - Improve Whisper language detection with confidence scores and by checking sung sections instead of only the first 30 seconds
+  - Improve command-line arguments so boolean options do not require explicit `true` or `false` values
+  - Add interactive mode
+  - Add a Google Colab notebook
+  - Allow users to specify a custom FFmpeg path
+  - Show the GPU name and VRAM
+  - Improve MusicBrainz search and download cover images and their URLs
+  - Fix the MusicBrainz client and retry requests after network failures
+  - Use embedded file tags (such as ID3) for song metadata
+  - Avoid treating audio files with embedded cover art as videos
+  - Fix TXT input handling
+  - Prevent line breaks before the final 'E' marker in UltraStar TXT files
+  - Download YouTube audio or video only once
+  - Support video files as input
+  - Handle YouTube JavaScript challenges with Deno
+  - Improve scale detection and make musical key detection more stable
+  - Add quantization by key and reduce impossible pitch outliers in generated notes
+  - Add an option to bypass vocal separation, with a safety check
+  - Support shared, input-specific caches and invalidate them when the source audio changes
+  - Use SwiftF0 instead of CREPE for pitch detection
+  - Fix shifted pitches in re-pitch mode
+  - Fix BPM detection and force Whisper to use the CPU when required
+  - Fix crashes when score calculation is disabled
+  - Handle zero- or negative-length MIDI segments without aborting
+  - Fix timing drift in the UltraStar writer
+  - Prevent silence splitting from breaking words apart
+  - Add Docker container image publishing and fix the publishing workflow
+  - Add support for running on macOS and fix building there
+  - Fix installer compatibility with uv and SwiftF0, including installation paths containing spaces and macOS Python version checks
+  - Fix installation issues caused by WhisperX
+  - Update the uv lockfile and fix pyproject.toml syntax and implicit dependency mismatches
+  - Upgrade librosa and switch from pyhyphen-reloaded to pyhyphen
+  - Upgrade to Python 3.12
+
 
 # Version: 0.0.12
 Date: 2024.12.19
