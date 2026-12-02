@@ -17,7 +17,7 @@ dependencies = [
     "language_data",
     "packaging",
     "librosa",
-    "swift-f0==0.1.2",
+    "swift-f0",
     "pydub",
     "demucs",
     "ffmpeg-python",
