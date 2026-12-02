@@ -1,5 +1,5 @@
-# Version: 0.0.13dev16
-Date: 2026.03.04
+# Version: 0.0.13dev17
+Date: 2026.12.02
 - Changes:
   - Download Cover from MusicBrainz
   - Fix selection of whisper model
@@ -17,6 +17,14 @@ Date: 2026.03.04
   - Changed installer to uv
   - Drop crepe for SwiftF0
   - upgrade to python 3.12
+  - Add an option to bypass vocal separation and support shared, input-specific caches with invalidation when source audio changes
+  - Read song metadata from embedded file tags, with configurable MusicBrainz and filename fallback behavior
+  - Avoid treating audio files with embedded cover art as video
+  - Improve Whisper language detection on sung sections, musical key detection stability, and pitch outlier handling
+  - Handle degenerate MIDI segments and invalid UltraStar notes without aborting; fix re-pitch note types, timing drift, and word endings after silence removal
+  - Avoid crashes when score calculation is disabled
+  - Fix YouTube JavaScript challenges with Deno
+  - Improve uv dependency locking and installer compatibility, including paths with spaces and macOS Python version checks
 
 # Version: 0.0.12
 Date: 2024.12.19
