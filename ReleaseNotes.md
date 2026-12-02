@@ -1,4 +1,4 @@
-# Version: 0.0.13dev17
+# Version: 0.0.13
 Date: 2026.12.02
 - Changes:
   - Download Cover from MusicBrainz

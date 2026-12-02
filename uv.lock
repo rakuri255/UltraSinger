@@ -3062,7 +3062,7 @@ wheels = [
 
 [[package]]
 name = "ultrasinger"
-version = "0.0.13.dev17"
+version = "0.0.13"
 source = { editable = "." }
 dependencies = [
     { name = "chardet" },
