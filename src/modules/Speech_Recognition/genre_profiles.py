@@ -300,7 +300,7 @@ def match_single_genre_profile(genre_token: str) -> GenreAcousticProfile | None:
     if matches(("hip hop", "hip-hop", "rap", "boom bap", "trap", "drill", "r&b", "rhythm and blues", "urban")):
         return HIP_HOP_RNB
 
-    # 3. Reggaetón & Dembow
+    # 3. Reggaeton & Dembow
     if matches(("reggaeton", "dembow", "perreo")):
         return REGGAETON_DEMBOW
 
@@ -316,7 +316,7 @@ def match_single_genre_profile(genre_token: str) -> GenreAcousticProfile | None:
     if matches(("cumbia", "gruper", "norten", "banda", "ranchera", "mariachi", "tex-mex", "regional")):
         return CUMBIA_GRUPERA
 
-    # 7. Balada Romántica & Bolero
+    # 7. Romantic Ballad & Bolero
     if matches(("balada", "bolero", "romantic")):
         return BALADA_ROMANTICA
 

@@ -27,10 +27,10 @@ KRUMHANSL_MINOR_PROFILE = np.array(
 
 
 def compute_pitch_class_profile(pitch_bins_matrix: np.ndarray) -> np.ndarray:
-    """Módulo 3 MIR: Perfil de Clase de Tono (Cromagrama de 12 clases p in [0..11]):
+    """MIR Module 3: Pitch-class profile (12-class chromagram, p in [0..11]):
       C(p) = sum_o |X(p + 12*o)|
-    Acepta una matriz de bins semitonales (N_bins, T) o un cromagrama (12, T) y colapsa
-    las octavas sumando la magnitud absoluta de cada clase de tono.
+    Accepts a semitone-bin matrix (N_bins, T) or a chromagram (12, T), and collapses
+    octaves by summing the absolute magnitude of each pitch class.
     """
     arr = np.abs(np.asarray(pitch_bins_matrix, dtype=np.float64))
     if arr.ndim == 1:
@@ -43,8 +43,8 @@ def compute_pitch_class_profile(pitch_bins_matrix: np.ndarray) -> np.ndarray:
 
 
 def detect_key_from_chroma(chroma: np.ndarray) -> tuple[str, str]:
-    """Detecta la tonalidad global (ej. ('C', 'major') o ('A', 'minor')) a partir de un cromagrama (12, T)
-    empleando correlación con los perfiles psicoacústicos de Krumhansl-Schmuckler.
+    """Detects the global key (e.g. ('C', 'major') or ('A', 'minor')) from a chromagram (12, T)
+    using correlation with the Krumhansl-Schmuckler psychoacoustic profiles.
     """
     c_mat = compute_pitch_class_profile(chroma)
     chroma_avg = np.mean(c_mat, axis=1)
@@ -85,8 +85,8 @@ def detect_dominant_chords_timeline(
     times: np.ndarray,
     window_sec: float = 2.0,
 ) -> list[dict]:
-    """Módulo 3 MIR: Identificación de Acordes Dominantes por ventana temporal (ej. 'C', 'Am', 'C#m', 'G').
-    Evalúa las tríadas mayores [0, 4, 7] y menores [0, 3, 7] sobre el Perfil de Clase de Tono C(p).
+    """MIR Module 3: Identify dominant chords over time windows (e.g. 'C', 'Am', 'C#m', 'G').
+    Evaluates major triads [0, 4, 7] and minor triads [0, 3, 7] against the pitch-class profile C(p).
     """
     c_mat = compute_pitch_class_profile(chroma)
     t_arr = np.asarray(times, dtype=np.float64)

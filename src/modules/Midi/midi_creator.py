@@ -231,9 +231,9 @@ def segment_melismas_from_f0(
     vibrato_freq_range: tuple[float, float] = (4.5, 7.5),
     vibrato_max_amplitude_st: float = 1.2,
 ) -> list[MidiSegment]:
-    """Evalúa la curva F0 dentro de la sílaba. Si hay cambio >= pitch_semitone_threshold sostenido,
-    divide en [MidiSegment(word), MidiSegment('~'), ...].
-    Filtra el vibrato natural y micro-fluctuaciones para evitar cascadas de ~.
+    """Evaluate the F0 contour within a syllable. If a sustained change >= pitch_semitone_threshold is present,
+    split it into [MidiSegment(word), MidiSegment('~'), ...].
+    Filter natural vibrato and micro-fluctuations to prevent cascades of '~' segments.
     """
     start_idx = find_nearest_index(pitched_data.times, start_time)
     end_idx = find_nearest_index(pitched_data.times, end_time)
@@ -245,7 +245,7 @@ def segment_melismas_from_f0(
     freqs = np.array(pitched_data.frequencies[start_idx:end_idx], dtype=np.float64)
     confs = np.array(pitched_data.confidence[start_idx:end_idx], dtype=np.float64)
 
-    # Filtrar frecuencias al rango vocal humano (65 Hz a 1100 Hz) con confianza suficiente
+    # Filter frequencies to the human vocal range (65–1100 Hz) with sufficient confidence.
     valid_mask = (freqs >= 65.0) & (freqs <= 1100.0) & (confs >= 0.4)
     if not np.any(valid_mask):
         fallback_freq = freqs[0] if len(freqs) > 0 and freqs[0] > 0 else 440.0
@@ -254,7 +254,7 @@ def segment_melismas_from_f0(
             note = quantize_note_to_key(note, allowed_notes)
         return [MidiSegment(note, start_time, end_time, word)]
 
-    # Convertir frecuencias válidas a semitonos continuos (MIDI pitch)
+    # Convert valid frequencies to continuous semitones (MIDI pitch).
     raw_midi_pitches = np.full(len(freqs), np.nan, dtype=np.float64)
     for i in range(len(freqs)):
         if valid_mask[i]:
@@ -262,7 +262,7 @@ def segment_melismas_from_f0(
 
     valid_indices = np.where(~np.isnan(raw_midi_pitches))[0]
 
-    # Guard 1: Comprobar si toda la trayectoria vocal es un vibrato sinusoidal biológico
+    # Guard 1: Check whether the entire vocal contour is biological sinusoidal vibrato.
     if len(valid_indices) >= 20:
         is_vib, _, _ = evaluate_vibrato_sinusoid(
             raw_midi_pitches[valid_indices],
@@ -281,7 +281,7 @@ def segment_melismas_from_f0(
 
     midi_pitches = raw_midi_pitches.copy()
 
-    # Suavizado anti-vibrato: aplicar filtro de mediana temporal adaptive
+    # Anti-vibrato smoothing: apply an adaptive temporal median filter.
     if len(valid_indices) >= 5:
         try:
             from scipy.signal import medfilt
@@ -295,7 +295,7 @@ def segment_melismas_from_f0(
         except Exception:
             pass
 
-    # Detectar cambios sostenidos >= pitch_semitone_threshold (requiere persistencia en >= 3 frames)
+    # Detect sustained changes >= pitch_semitone_threshold (requires persistence across >= 3 frames).
     blocks = []
     current_block_start = start_time
     current_pitches = []
@@ -312,7 +312,7 @@ def segment_melismas_from_f0(
 
         pitch_arr = np.array(current_pitches, dtype=np.float64)
         kde_current = estimate_pitch_kde_mode(pitch_arr, np.ones(len(pitch_arr)))
-        # Comprobar persistencia: al menos 3 frames válidos consecutivos deben sostener el salto
+        # Check persistence: at least 3 consecutive valid frames must sustain the pitch shift.
         lookahead_valid = [
             midi_pitches[j]
             for j in range(i, min(len(midi_pitches), i + 6))
@@ -372,7 +372,7 @@ def segment_melismas_from_f0(
         note = safe_hz_to_note(440.0)
         return [MidiSegment(note, start_time, end_time, word)]
 
-    # Construir MidiSegments: el primero lleva el texto, los subsecuentes llevan estrictamente '~'
+    # Build MidiSegments: the first carries the text; subsequent segments contain only '~'.
     segments = []
     has_trailing_space = word.endswith(" ")
     clean_word = word.rstrip(" ")

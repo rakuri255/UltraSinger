@@ -10,7 +10,7 @@ from modules.console_colors import (
 )
 from modules.Speech_Recognition.TranscribedData import TranscribedData
 
-# Regex para consonantes sordas, oclusivas y fricativas (s, d, t, k, z, p, c, f, j, x, ch)
+# Regex for voiceless, plosive, and fricative consonants (s, d, t, k, z, p, c, f, j, x, ch)
 UNVOICED_CONSONANT_PATTERN = re.compile(r"[sdtkzcpfjx]\s*$", re.IGNORECASE)
 UNVOICED_INITIAL_CONSONANT_PATTERN = re.compile(r"^[sdtkzcpfjx]", re.IGNORECASE)
 
@@ -77,7 +77,7 @@ def trim_syllable_ends_with_energy(
 
         threshold_energy = peak_energy * energy_threshold_ratio
 
-        # Ecuación II (Leading Silence Gate): Scan from start_idx forward to find where vocal sound actually attacks
+        # Equation II (Leading Silence Gate): scan forward from start_idx to find the actual vocal onset.
         # Enable leading trim on line starts, after pauses, or whenever the initial frames are silent (< threshold_energy)
         prev_end_t = transcribed_data[i - 1].end if i > 0 else 0.0
         is_prev_line_end = getattr(transcribed_data[i - 1], "is_line_end", False) if i > 0 else True
@@ -131,7 +131,7 @@ def trim_syllable_ends_with_energy(
 
         new_end_time = float(env_times[max(start_idx, vocal_end_frame)])
 
-        # INYECCIÓN DE PADDING: Proteger consonantes sordas/fricativas finales (ej. 's', 'd', 't', 'z')
+        # Add padding to protect final voiceless/fricative consonants (e.g. 's', 'd', 't', 'z').
         word_str = str(data.word)
         if UNVOICED_CONSONANT_PATTERN.search(word_str):
             new_end_time = min(data.end, new_end_time + 0.050)

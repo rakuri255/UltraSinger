@@ -1,7 +1,7 @@
 """
 Visual QA Plotter Module (Headless)
-Genera gráficos de validación de sincronización y afinación entre UltraStar .txt
-y el audio vocal F0 sin dependencias de entorno gráfico (Agg backend).
+Generates synchronization and pitch validation plots comparing an UltraStar .txt file
+with vocal F0 audio, without requiring a graphical environment (Agg backend).
 """
 
 import os
@@ -10,7 +10,7 @@ import gc
 import math
 import numpy as np
 
-# Configurar Matplotlib en modo estrictamente desatendido (Headless)
+# Configure Matplotlib in strictly headless mode.
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -26,7 +26,7 @@ NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
 def midi_to_note_name(midi_val: int) -> str:
-    """Convierte un valor MIDI a nombre musical legible (ej. 60 -> C4)."""
+    """Convert a MIDI value to a readable note name (e.g. 60 -> C4)."""
     octave = (midi_val // 12) - 1
     note = NOTE_NAMES[midi_val % 12]
     return f"{note}{octave}"
@@ -47,7 +47,7 @@ class UltraStarNoteData:
 
 
 def parse_ultrastar_for_qa(txt_path: str) -> tuple[dict[str, str], list[UltraStarNoteData]]:
-    """Lee el archivo .txt de UltraStar y calcula los tiempos absolutos en segundos."""
+    """Read an UltraStar .txt file and calculate absolute times in seconds."""
     headers = {}
     notes = []
     current_player = 1
@@ -96,7 +96,7 @@ def prepare_f0_curve(
     pitcher_name: str = "rmvpe",
     device: str = "cuda",
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Prepara los arrays de tiempo y semitonos MIDI de F0 con manejo de silencios."""
+    """Prepare F0 time and MIDI-semitone arrays, accounting for silence."""
     if pitched_data is None and vocal_audio_path and os.path.isfile(vocal_audio_path):
         from modules.Pitcher.pitcher import get_pitch_with_file
         pitched_data = get_pitch_with_file(vocal_audio_path, pitcher_name=pitcher_name, device=device)
@@ -108,14 +108,14 @@ def prepare_f0_curve(
     freqs = np.array(pitched_data.frequencies, dtype=np.float64)
     confs = np.array(pitched_data.confidence, dtype=np.float64)
 
-    # Convertir frecuencias válidas a notas MIDI continuas
+    # Convert valid frequencies to continuous MIDI notes.
     midi_f0 = np.full_like(freqs, np.nan)
     valid_mask = (confs >= 0.35) & (freqs >= 65.0) & (freqs <= 1200.0)
 
     if np.any(valid_mask):
         midi_f0[valid_mask] = 12.0 * np.log2(freqs[valid_mask] / 440.0) + 69.0
 
-    # Insertar cortes NaN en saltos temporales mayores a 35ms para evitar líneas cruzadas en silencios
+    # Insert NaN breaks at time gaps over 35 ms to prevent lines crossing silent regions.
     step_diffs = np.diff(times, prepend=times[0])
     midi_f0[step_diffs > 0.04] = np.nan
 
@@ -133,8 +133,8 @@ def generate_visual_qa_plot(
     dpi: int = 180,
 ) -> str | None:
     """
-    Genera el gráfico de Control de Calidad Visual paginado en subplots verticales.
-    Guarda obligatoriamente en: /output/<Nombre_Cancion>/png/<Nombre_Cancion>_[QA_Visual].png
+    Generate a paginated visual quality-control plot with vertical subplots.
+    Save to: /output/<Song_Name>/png/<Song_Name>_[QA_Visual].png
     """
     if not os.path.isfile(txt_path):
         print(f"{ULTRASINGER_HEAD} {red_highlighted('Visual QA Error:')} Archivo no encontrado: {txt_path}")
@@ -146,13 +146,13 @@ def generate_visual_qa_plot(
             print(f"{ULTRASINGER_HEAD} {red_highlighted('Visual QA:')} No se encontraron notas en {txt_path}")
             return None
 
-        # Determinar nombre base y carpeta de destino
+        # Determine the base name and output directory.
         song_title = headers.get("TITLE", os.path.splitext(os.path.basename(txt_path))[0])
         song_artist = headers.get("ARTIST", "")
         song_folder = output_folder or os.path.dirname(os.path.abspath(txt_path))
         song_dir_name = os.path.basename(song_folder.rstrip("/\\"))
 
-        # Preparar curva continua F0
+        # Prepare the continuous F0 curve.
         f0_times, f0_midis = prepare_f0_curve(
             pitched_data=pitched_data,
             vocal_audio_path=vocal_audio_path,
@@ -160,14 +160,14 @@ def generate_visual_qa_plot(
             device=device,
         )
 
-        # Determinar rango temporal total
+        # Determine the total time range.
         last_note_end = max(n.end_sec for n in notes) if notes else 0.0
         audio_end = float(f0_times[-1]) if len(f0_times) > 0 else 0.0
         total_duration = max(last_note_end + 1.5, audio_end)
 
         num_rows = max(1, int(math.ceil(total_duration / seconds_per_row)))
 
-        # Determinar rango tonal común (Y-axis)
+        # Determine the shared pitch range (Y-axis).
         all_note_midis = [n.midi_note for n in notes]
         valid_f0 = f0_midis[~np.isnan(f0_midis)] if len(f0_midis) > 0 else np.array([])
 
@@ -180,7 +180,7 @@ def generate_visual_qa_plot(
         y_min = max(24, min_midi - 2)
         y_max = min(96, max_midi + 3)
 
-        # Configuración de la figura Matplotlib en modo oscuro
+        # Configure the Matplotlib figure in dark mode.
         fig_height = max(4.0, 2.2 * num_rows)
         fig, axes = plt.subplots(
             nrows=num_rows,
@@ -203,7 +203,7 @@ def generate_visual_qa_plot(
             y=0.995,
         )
 
-        # Renderizar cada fila (subplot de 15 a 20 segundos)
+        # Render each row (a 15-to-20-second subplot).
         for row_idx, ax in enumerate(axes):
             t_row_start = row_idx * seconds_per_row
             t_row_end = t_row_start + seconds_per_row
@@ -212,7 +212,7 @@ def generate_visual_qa_plot(
             ax.set_xlim(t_row_start, t_row_end)
             ax.set_ylim(y_min, y_max)
 
-            # Rejilla de semitonos estilo Piano Roll
+            # Piano-roll-style semitone grid.
             for m in range(y_min, y_max + 1):
                 is_c = (m % 12 == 0)
                 is_black_key = (m % 12) in [1, 3, 6, 8, 10]
@@ -222,7 +222,7 @@ def generate_visual_qa_plot(
                 grid_alpha = 0.7 if is_c else 0.4
                 ax.axhline(m, color=grid_color, linestyle="--", linewidth=0.6, alpha=grid_alpha, zorder=1)
 
-            # 1. Dibujar Hitboxes de UltraStar
+            # 1. Draw UltraStar note hitboxes.
             is_duet = any(n.player == 2 for n in notes)
             row_notes = [n for n in notes if n.end_sec >= t_row_start and n.start_sec <= t_row_end]
             for n in row_notes:
@@ -234,7 +234,7 @@ def generate_visual_qa_plot(
                     edge_col = "#FFB703" if n.note_type == "*" else ("#0077B6" if n.note_type == ":" else "#7B2CBF")
                 alpha_val = 0.75 if n.note_type == "*" else 0.55
 
-                # Rectángulo de la barra
+                # Note-bar rectangle.
                 rect = patches.Rectangle(
                     (n.start_sec, n.midi_note - 0.4),
                     n.duration_sec,
@@ -247,7 +247,7 @@ def generate_visual_qa_plot(
                 )
                 ax.add_patch(rect)
 
-                # Texto de la sílaba
+                # Syllable text.
                 txt_x = n.start_sec + 0.05
                 if t_row_start <= txt_x <= t_row_end:
                     clean_word = n.word.strip()
@@ -267,7 +267,7 @@ def generate_visual_qa_plot(
                             [path_effects.withStroke(linewidth=2.5, foreground="#0A0A0E")]
                         )
 
-            # 2. Superponer Curva Continua F0
+            # 2. Overlay the continuous F0 curve.
             if len(f0_times) > 0:
                 f0_mask = (f0_times >= t_row_start - 0.1) & (f0_times <= t_row_end + 0.1)
                 if np.any(f0_mask):
@@ -281,12 +281,12 @@ def generate_visual_qa_plot(
                         label="F0 Acústico" if row_idx == 0 else "",
                     )
 
-            # Configuración de Ejes
+            # Configure the axes.
             ticks_x = np.arange(t_row_start, t_row_end + 0.01, 2.0)
             ax.set_xticks(ticks_x)
             ax.set_xticklabels([f"{int(t // 60):02d}:{int(t % 60):02d}" for t in ticks_x], color="#8E8E9B", fontsize=7.5)
 
-            # Eje Y musical (solo en las notas C y F para evitar saturación visual)
+            # Musical Y-axis (label only C and F to avoid visual clutter).
             y_ticks = [m for m in range(y_min, y_max + 1) if (m % 12 == 0) or (m % 12 == 5)]
             ax.set_yticks(y_ticks)
             ax.set_yticklabels([midi_to_note_name(m) for m in y_ticks], color="#A0A0B0", fontsize=7.5)
@@ -296,7 +296,7 @@ def generate_visual_qa_plot(
             for spine in ax.spines.values():
                 spine.set_color("#2E2E3C")
 
-            # Etiqueta de rango de fila
+            # Row-range label.
             time_badge = f"[{int(t_row_start // 60):02d}:{int(t_row_start % 60):02d} - {int(t_row_end // 60):02d}:{int(t_row_end % 60):02d}]"
             ax.text(
                 t_row_start + 0.2,
@@ -308,11 +308,11 @@ def generate_visual_qa_plot(
                 zorder=5,
             )
 
-        # Ajuste de espacio entre subplots
+        # Adjust spacing between subplots.
         plt.tight_layout(rect=[0.02, 0.01, 0.98, 0.98])
         plt.subplots_adjust(hspace=0.35)
 
-        # 3. Exportación Estricta a /output/<Nombre_Cancion>/png/<Nombre_Cancion>_[QA_Visual].png
+        # 3. Export strictly to /output/<Song_Name>/png/<Song_Name>_[QA_Visual].png.
         png_dir = os.path.join(song_folder, "png")
         os.makedirs(png_dir, exist_ok=True)
         final_png_path = os.path.join(png_dir, f"{song_dir_name}_[QA_Visual].png")

@@ -65,7 +65,7 @@ class Settings:
     dereverb = "none"  # none|uvr_dereverb|kim_vocal_2
     asr_engine = "whisper_v2"  # whisper_v2|whisper_turbo
     aligner_engine = "wav2vec2"  # wav2vec2|mms_fa
-    pitch_engine = "rmvpe"  # rmvpe|crepe|swiftf0|basic-pitch
+    pitch_engine = "rmvpe"  # rmvpe|swiftf0|basic-pitch
     midi_engine = "basic_pitch"  # basic_pitch|some|omnizart
     magenta_humanize = False  # Apply deterministic micro-timing variation
     duet_engine = "mfcc_kmeans"  # mfcc_kmeans|ecapa_embeddings
@@ -75,10 +75,8 @@ class Settings:
     demucs_model = DemucsModel.HTDEMUCS  # htdemucs|htdemucs_ft|htdemucs_6s|hdemucs_mmi|mdx|mdx_extra|mdx_q|mdx_extra_q|SIG
     bs_roformer_model = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
 
-    # Pitch Extraction (SwiftF0, Crepe, RMVPE)
-    pitcher = "rmvpe"  # rmvpe|crepe|swiftf0
-    crepe_model_capacity = "full"
-    crepe_step_size = 10  # ms
+    # Pitch Extraction (SwiftF0, RMVPE, Basic Pitch)
+    pitcher = "rmvpe"  # rmvpe|swiftf0|basic-pitch
 
     # Whisper
     transcriber = "whisper"  # whisper
@@ -93,7 +91,6 @@ class Settings:
     pytorch_device = 'cpu'  # cpu|cuda
     force_cpu = False
     force_whisper_cpu = False
-    force_crepe_cpu = False
 
     # MuseScore
     musescore_path = None

@@ -49,10 +49,9 @@ def print_help() -> None:
     
     [pitcher & midi]
     # Default pitcher is rmvpe, default midi-engine is basic_pitch
-    --pitch-engine, --pitcher Pitch detection engine > rmvpe|crepe|swiftf0|basic-pitch >> ((default) is rmvpe)
+    --pitch-engine, --pitcher Pitch detection engine > rmvpe|swiftf0|basic-pitch >> ((default) is rmvpe)
     --midi-engine         MIDI transcription engine > basic_pitch|some|omnizart >> ((default) is basic_pitch)
     --magenta-humanize    Apply MusicVAE / Performance RNN humanization (micro-timing and expressive dynamics)
-    --crepe_model         CREPE model capacity > tiny|small|medium|large|full >> ((default) is full)
     
     [duet]
     --duet                Enable duet mode (automatically separates song into P1 and P2 singers)
@@ -99,7 +98,6 @@ def print_help() -> None:
     [device]
     --force_cpu             Force all steps to be processed on CPU.
     --force_whisper_cpu     Force whisper transcription to be processed on CPU.
-    --force_crepe_cpu       Force crepe pitch detection to be processed on CPU.
     """
     print(help_string)
 

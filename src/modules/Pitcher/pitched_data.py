@@ -11,7 +11,7 @@ except Exception:
 @dataclass_json
 @dataclass
 class PitchedData:
-    """Pitched data from crepe"""
+    """Pitched data from a pitch extractor."""
 
     times: list[float]
     frequencies: list[float]

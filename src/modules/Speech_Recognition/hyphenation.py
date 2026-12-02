@@ -11,7 +11,7 @@ from modules.console_colors import (
     blue_highlighted, red_highlighted,
 )
 
-# Mapeo obligatorio a diccionarios regionales estrictos (prohíbe 'es', 'en', etc.)
+# Require strict regional dictionaries (reject bare language codes such as 'es' or 'en').
 STRICT_REGIONAL_MAP = {
     "es": "es_ES",
     "en": "en_US",

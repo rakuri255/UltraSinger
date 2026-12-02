@@ -28,7 +28,7 @@ def get_pitch_with_file(
     device: str = "cpu",
     **kwargs
 ) -> PitchedData:
-    """Pitch detection using selected Strategy (SwiftF0, CREPE, or RMVPE)."""
+    """Pitch detection using the selected strategy."""
     from modules.Pitcher.Extractors import PitcherFactory
 
     strategy = (pitcher_name or "swiftf0").lower()

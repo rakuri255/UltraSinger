@@ -246,8 +246,8 @@ def _find_lexical_articulatory_onset(
     win_end: float,
     fallback_t: float,
 ) -> float:
-    """Ecuación II: Localiza el Punto de Ataque Articulatorio Léxico (t_lex*) separando
-    la cola de un tarareo previo del ataque consonántico/vocálico real de la palabra:
+    """Equation II: Locate the lexical articulatory onset point (t_lex*) by separating
+    the preceding humming tail from the word's actual consonant/vowel onset:
       L_art(t) = 0.45 * ||Delta MFCC(t)||_2 + 0.35 * E_HF(t) + 0.20 * Drop_RMS(t)
     """
     if not audio_path or not os.path.isfile(audio_path) or win_end <= win_start + 0.05:
@@ -272,16 +272,16 @@ def _find_lexical_articulatory_onset(
         times = librosa.frames_to_time(np.arange(mag.shape[1]), sr=sr, hop_length=hop_length) + win_start
         fft_freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
 
-        # 1. Flujo Cepstral ||Delta MFCC||_2
+        # 1. Cepstral flux ||Delta MFCC||_2.
         mfcc = librosa.feature.mfcc(S=librosa.amplitude_to_db(mag + 1e-6), sr=sr, n_mfcc=13)
         diff_mfcc = np.diff(mfcc, axis=1)
         delta_mfcc = np.pad(np.sqrt(np.sum(diff_mfcc ** 2, axis=0)), (1, 0), mode="edge")
 
-        # 2. Energía Consonántica de Alta Frecuencia E_HF (3.0 - 8.0 kHz)
+        # 2. High-frequency consonant energy E_HF (3.0–8.0 kHz).
         hf_mask = (fft_freqs >= 3000) & (fft_freqs <= 8000)
         e_hf = np.sum(mag[hf_mask, :] ** 2, axis=0) if np.any(hf_mask) else np.zeros(mag.shape[1])
 
-        # 3. Micro-caída y ataque de envolvente RMS (transición tarareo -> oclusiva/palabra)
+        # 3. RMS-envelope micro-drop and attack (humming -> stop consonant/word transition).
         rms = librosa.feature.rms(S=mag, frame_length=n_fft)[0]
         d_rms_rise = np.maximum(0.0, np.gradient(rms))
 
@@ -304,16 +304,16 @@ def detach_tarareo_and_reanchor_phrases(
     aligned_data: List[TranscribedData],
     audio_path: Optional[str] = None,
 ) -> List[TranscribedData]:
-    """Ecuaciones I y II:
-    1. Re-ancla palabras iniciales huérfanas ('Yo' en 2.0s separada por 9.6s de 'quiero' en 12.1s)
-       que fueron atrapadas en un tarareo inicial antes de que empiece la frase real.
-    2. Despega las colas de tarareo fusionadas al inicio de la primera palabra de una estrofa
-       ('Quiero' 40.38s-43.56s, 'Fueron' 115.05s-119.80s, 'Yo' 168.53s-174.10s) o al final ('a' 176.28s-181.72s).
+    """Equations I and II:
+    1. Re-anchor orphaned opening words ('Yo' at 2.0s, 9.6s before 'quiero' at 12.1s)
+       that were attached to initial humming before the actual phrase begins.
+    2. Detach humming tails merged into the first word of a verse
+       ('Quiero' 40.38s-43.56s, 'Fueron' 115.05s-119.80s, 'Yo' 168.53s-174.10s) or the final word ('a' 176.28s-181.72s).
     """
     if len(aligned_data) < 2:
         return aligned_data
 
-    # Agrupar por líneas líricas originales (según is_line_end de lyrics.txt)
+    # Group by original lyric lines (according to is_line_end in lyrics.txt).
     lines: List[List[int]] = []
     curr_line: List[int] = []
     for idx, td in enumerate(aligned_data):
@@ -325,7 +325,7 @@ def detach_tarareo_and_reanchor_phrases(
     reanchored_heads = 0
     detached_tarareos = 0
 
-    # --- ECUACIÓN I: Re-anclaje de Palabra Inicial Huérfana (N-Gram Syntactic Cohesion) ---
+    # --- EQUATION I: Orphaned Opening-Word Re-anchoring (N-gram syntactic cohesion) ---
     for line_indices in lines:
         if len(line_indices) < 2:
             continue
@@ -337,7 +337,7 @@ def detach_tarareo_and_reanchor_phrases(
         gap_01 = float(w1.start) - float(w0.end)
         n_syl_0 = count_word_syllables(w0.word)
 
-        # Calcular brecha mediana del resto de la oración [w1 .. w_m]
+        # Calculate the median gap across the rest of the sentence [w1 .. w_m].
         rest_gaps = [
             float(aligned_data[line_indices[k + 1]].start) - float(aligned_data[line_indices[k]].end)
             for k in range(1, len(line_indices) - 1)
@@ -345,7 +345,7 @@ def detach_tarareo_and_reanchor_phrases(
         median_rest_gap = sorted(rest_gaps)[len(rest_gaps) // 2] if rest_gaps else 0.05
 
         if gap_01 > 1.60 and n_syl_0 <= 2 and median_rest_gap < 0.85:
-            # w0 ('Yo' en 2.0s) se ancló falsamente a un tarareo previo lejos de su oración ('quiero' en 12.1s)
+            # w0 ('Yo' at 2.0s) was incorrectly anchored to earlier humming, far from its sentence ('quiero' at 12.1s).
             prev_bound = float(aligned_data[i0 - 1].end) + 0.15 if i0 > 0 else 0.0
             d_klatt = min(0.50, max(0.22, 0.16 + 0.16 * n_syl_0))
             new_end = max(prev_bound + d_klatt, float(w1.start) - 0.015)
@@ -361,13 +361,13 @@ def detach_tarareo_and_reanchor_phrases(
                 f"'{w1.word.strip()}' at {w0.start:.2f}s-{w0.end:.2f}s (gap was {gap_01:.2f}s)."
             )
 
-    # --- ECUACIÓN II: Despegue de Tarareo Pre-Estrofa y Post-Estrofa (Klatt Upper Bound D_max) ---
+    # --- EQUATION II: Pre- and Post-Verse Humming Detachment (Klatt Upper Bound D_max) ---
     UNSTRESSED_PREPS = {"a", "de", "en", "con", "por", "sin", "mi", "tu", "su", "la", "el", "un", "y", "o", "que"}
     for line_indices in lines:
         if not line_indices:
             continue
 
-        # 2A. Caso especial: Preposición átona penúltima ('a') que absorbió solo/tarareo empujando la última palabra ('mí')
+        # 2A. Special case: an unstressed penultimate preposition ('a') absorbed a solo/humming tail and pushed the final word ('mí').
         if len(line_indices) >= 2:
             idx_pen = line_indices[-2]
             idx_last = line_indices[-1]
@@ -389,7 +389,7 @@ def detach_tarareo_and_reanchor_phrases(
                     w_last.chars = None
                 detached_tarareos += 1
 
-        # 2B. Despegue Izquierdo en palabras que absorbieron cola de tarareo previo (palabras tras tarareo prolongado)
+        # 2B. Left detachment for words that absorbed a preceding humming tail (words after prolonged humming).
         for pos, idx in enumerate(line_indices):
             td = aligned_data[idx]
             dur = float(td.end) - float(td.start)
@@ -420,7 +420,7 @@ def detach_tarareo_and_reanchor_phrases(
                         f"end={td.end:.2f}s)."
                     )
             elif dur > max(2.20, 2.50 * d_max_lead):
-                # 2C. Despegue Derecho si una palabra final absorbió tarareo/solo posterior
+                # 2C. Right detachment when a final word absorbed following humming/a solo.
                 old_e = td.end
                 td.end = round(float(td.start) + min(1.20, 1.25 * d_max_lead), 3)
                 td.chars = None
@@ -820,8 +820,8 @@ def run_wav2vec2_ctc_realignment(
     language: Optional[str] = "es",
     device: Optional[str] = "cuda",
 ) -> List[TranscribedData]:
-    """Ecuación I: Segunda pasada neuronal con Wav2Vec2 CTC Forced Aligner (WhisperX).
-    Alinea cada palabra y sílaba de lyrics.txt con timestamps exactos por fonema/carácter.
+    """Equation I: Second neural pass with the Wav2Vec2 CTC Forced Aligner (WhisperX).
+    Align each word and syllable in lyrics.txt to precise phoneme/character timestamps.
     """
     if not aligned_data or not audio_path or not os.path.isfile(audio_path):
         return aligned_data
@@ -1190,7 +1190,7 @@ def monotonic_dp_align(
 
 
 def _split_slice_into_lines(slice_words: List[Tuple[str, bool]]) -> List[List[Tuple[str, bool]]]:
-    """Divide una lista de (word, is_line_end) en sub-listas por línea."""
+    """Split a list of (word, is_line_end) pairs into per-line sublists."""
     lines_out: List[List[Tuple[str, bool]]] = []
     curr: List[Tuple[str, bool]] = []
     for item in slice_words:
@@ -1215,8 +1215,8 @@ def align_transcribed_data_with_lyrics(
     - Replaces Whisper words with ground-truth words from lyrics.txt.
     - Sets is_line_end = True on the final word of each line.
     - Drops hallucinated words generated by Whisper.
-    - Purges non-lexical tarareo/scat intervals and shields repeated lines from stretching over humming.
-    - Detaches pre-verse tarareo tails and re-anchors orphan head words (Equations I-IV).
+    - Purges non-lexical humming/scat intervals and shields repeated lines from stretching over humming.
+    - Detaches pre-verse humming tails and re-anchors orphaned opening words (Equations I-IV).
     """
     if not lyrics_words:
         return transcribed_data
@@ -1228,7 +1228,7 @@ def align_transcribed_data_with_lyrics(
         print(f"{ULTRASINGER_HEAD} {red_highlighted('Warning:')} No audio transcription data available to align with lyrics.")
         return transcribed_data
 
-    # Pre-filtrado SOTA: Descartar tarareos y ad-libs iniciales ("Ahhh", "Mmmm") que desfasen el t_start
+    # SOTA pre-filter: discard initial humming and ad-libs ("Ahhh", "Mmmm") that could shift t_start.
     target_lyrics_words = [lw[0] for lw in lyrics_words]
     filtered_transcribed, quarantined_adlibs = filter_intro_adlibs(
         transcribed_data, target_lyrics_words, similarity_threshold=0.45
@@ -1242,7 +1242,7 @@ def align_transcribed_data_with_lyrics(
         )
     transcribed_data = filtered_transcribed
 
-    # Ecuación III: Purgar bloques de tarareos ('Tararara', 'Ah, mmm, la la la') que no estén en lyrics.txt
+    # Equation III: purge humming blocks ('Tararara', 'Ah, mmm, la la la') that are absent from lyrics.txt.
     purged_transcribed, purged_scats = purge_instrumental_scat_segments(transcribed_data, target_lyrics_words)
     purged_scat_intervals: List[Tuple[float, float]] = []
     if purged_scats and purged_transcribed:
@@ -1311,10 +1311,10 @@ def align_transcribed_data_with_lyrics(
             num_missing = j2 - j1
             missing_slice = lyrics_words[j1:j2]
 
-            # Ecuación III (Scat Interval Shield): Verificar si las líneas faltantes son repeticiones en lyrics.txt
-            # que caen sobre un intervalo donde el cantante en realidad hizo un tarareo ('Tararara') o puente largo.
-            # Cubre tanto el caso en que SequenceMatcher ancla la primera repetición (dejando la 2a como insert tras prev_line)
-            # como el caso en que SequenceMatcher ancla la segunda repetición (dejando la 1a como insert antes de next_line).
+            # Equation III (Scat Interval Shield): check whether missing lines repeat lyrics.txt content
+            # over an interval where the singer actually hummed ('Tararara') or performed a long instrumental bridge.
+            # This covers both cases: SequenceMatcher anchors the first repetition (leaving the second inserted after prev_line)
+            # or anchors the second repetition (leaving the first inserted before next_line).
             sub_lines = _split_slice_into_lines(missing_slice)
             prev_line_words = []
             if aligned_data:
@@ -1334,7 +1334,7 @@ def align_transcribed_data_with_lyrics(
 
             prev_end_check = float(aligned_data[-1].end) if aligned_data else 0.0
             next_start_check = float(transcribed_data[i1].start) if i1 < len(transcribed_data) else (prev_end_check + 10.0)
-            # Ventana extendida para detectar si el gemelo de la línea repetida es adyacente a un tarareo purgado
+            # Extend the window to detect whether the repeated-line twin is adjacent to a purged humming interval.
             twin_end_idx = min(len(transcribed_data) - 1, i1 + num_missing)
             twin_horizon_end = float(transcribed_data[twin_end_idx].end) if transcribed_data else next_start_check
             overlaps_scat = any(
@@ -1388,7 +1388,7 @@ def align_transcribed_data_with_lyrics(
                 is_prev_line_end = getattr(aligned_data[-1], "is_line_end", False)
                 gap_between = next_start - prev_end
 
-                # Excluir intervalos de tarareo purgados para no colocar palabras encima del tarareo
+                # Exclude purged humming intervals so words are not placed over humming.
                 effective_prev_end = prev_end
                 for sc_s, sc_e in purged_scat_intervals:
                     if sc_s >= prev_end - 0.20 and sc_e <= next_start + 0.20:
@@ -1397,10 +1397,10 @@ def align_transcribed_data_with_lyrics(
 
                 gap_between = next_start - effective_prev_end
 
-                # Ecuación II (Leading Silence Gate & Voiced Island Anchoring):
-                # Si las palabras faltantes incluyen un cierre de línea (ej. frase completa omitida)
-                # o existe actividad vocal intermedia en el hueco, permitir que _distribute_words_in_gap
-                # busque las islas de voz reales en [effective_prev_end + 0.12, next_start - 0.05].
+                # Equation II (Leading Silence Gate & Voiced Island Anchoring):
+                # If missing words include a line ending (e.g. an entirely omitted phrase),
+                # or there is intermediate vocal activity in the gap, let _distribute_words_in_gap
+                # search for actual voiced islands in [effective_prev_end + 0.12, next_start - 0.05].
                 contains_line_end = any(is_end for _, is_end in missing_slice)
                 if is_prev_line_end and gap_between >= 0.70:
                     if contains_line_end and audio_path:
@@ -1441,14 +1441,14 @@ def align_transcribed_data_with_lyrics(
             # Whisper hallucinated extra words not present in lyrics.txt -> drop them
             dropped_count += (i2 - i1)
 
-    # Reparar colapsos CTC donde una palabra absorbió segundos de audio aplastando las siguientes
+    # Repair CTC collapses where one word absorbed seconds of audio and compressed the following words.
     aligned_data = repair_ctc_collapsed_runs(aligned_data, audio_path=audio_path)
 
-    # Patrón C: Expandir colas de frase aplastadas intra-línea hacia su isla vocal
+    # Pattern C: Expand compressed intra-line phrase tails toward their voiced islands.
     aligned_data = repair_crushed_line_tails(aligned_data, audio_path=audio_path)
 
-    # Ecuaciones I y II: Re-anclar palabras iniciales huérfanas ('Yo' en 2.0s -> 11.8s)
-    # y despegar colas de tarareo pre-estrofa ('Quiero', 'Fueron', 'Yo') antes de Continuity Guard y CTC
+    # Equations I and II: re-anchor orphaned opening words ('Yo' at 2.0s -> 11.8s)
+    # and detach pre-verse humming tails ('Quiero', 'Fueron', 'Yo') before the Continuity Guard and CTC.
     aligned_data = detach_tarareo_and_reanchor_phrases(aligned_data, audio_path=audio_path)
 
     # Monotonicity check

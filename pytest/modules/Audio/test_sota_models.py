@@ -10,7 +10,6 @@ from modules.Audio.Separators import (
 from modules.Pitcher.Extractors import (
     BasePitchExtractor,
     SwiftF0Pitcher,
-    CrepePitcher,
     RMVPEPitcher,
     PitcherFactory,
 )
@@ -37,12 +36,6 @@ class TestSOTAFactoriesAndStrategies(unittest.TestCase):
         self.assertIsInstance(pitcher, BasePitchExtractor)
         self.assertIsInstance(pitcher, SwiftF0Pitcher)
 
-    def test_pitcher_factory_crepe(self):
-        pitcher = PitcherFactory.get_pitcher("crepe", model_capacity="tiny")
-        self.assertIsInstance(pitcher, BasePitchExtractor)
-        self.assertIsInstance(pitcher, CrepePitcher)
-        self.assertEqual(pitcher.model_capacity, "tiny")
-
     def test_pitcher_factory_rmvpe(self):
         pitcher = PitcherFactory.get_pitcher("rmvpe")
         self.assertIsInstance(pitcher, BasePitchExtractor)
@@ -68,16 +61,16 @@ class TestSOTAFactoriesAndStrategies(unittest.TestCase):
         from UltraSinger import init_settings
         s_default = init_settings(["-i", "/input/song.mp3", "-o", "/output"])
         self.assertEqual(s_default.separator, "demucs")
-        self.assertEqual(s_default.pitcher, "swiftf0")
+        self.assertEqual(s_default.pitcher, "rmvpe")
 
-        s_sota = init_settings([
+        s_basic_pitch = init_settings([
             "-i", "/input/song.mp3",
             "-o", "/output",
             "--separator", "bs-roformer",
-            "--pitcher", "crepe"
+            "--pitcher", "basic-pitch"
         ])
-        self.assertEqual(s_sota.separator, "bs-roformer")
-        self.assertEqual(s_sota.pitcher, "crepe")
+        self.assertEqual(s_basic_pitch.separator, "bs-roformer")
+        self.assertEqual(s_basic_pitch.pitcher, "basic_pitch")
 
         s_rmvpe = init_settings([
             "-i", "/input/song.mp3",

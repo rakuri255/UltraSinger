@@ -288,7 +288,7 @@ class TestSotaOnomatopoeiasAndMelismas(unittest.TestCase):
             "freestyle",
         )
 
-        # Formula 4: Levenshtein OOV distance for jitanjáforas
+        # Formula 4: Levenshtein OOV distance for nonsense vocables.
         dist_jit, is_jit = compute_levenshtein_oov_distance("skiddlybop")
         self.assertGreater(dist_jit, 0.45)
         self.assertTrue(is_jit)
@@ -522,8 +522,8 @@ class TestSotaOnomatopoeiasAndMelismas(unittest.TestCase):
     def test_tarareo_pre_verse_detach_and_orphan_head_reanchor(self):
         """Verifies Equations I, II & III on synthetic test timestamps:
         1. Orphan 'Hoy' at 2.005s-2.506s is re-anchored to ~11.8s before 'vengo' (12.128s).
-        2. 7 'Tararara' tokens (24.28s-39.92s) are purged and duplicate refrain line over tarareo is skipped.
-        3. 'Canto' (40.379s-43.564s) has its 2.8s pre-verse tarareo tail detached (-> start >= 42.8s).
+        2. Seven 'Tararara' tokens (24.28s-39.92s) are purged, and the duplicate refrain over humming is skipped.
+        3. 'Canto' (40.379s-43.564s) has its 2.8s pre-verse humming tail detached (-> start >= 42.8s).
         """
         from modules.Speech_Recognition.lyrics_aligner import align_transcribed_data_with_lyrics
 
@@ -568,7 +568,7 @@ class TestSotaOnomatopoeiasAndMelismas(unittest.TestCase):
         #    so the 8th aligned word (index 7) is 'Canto' (from 'Canto que escuches...')
         self.assertEqual(aligned[7].word.strip(), "Canto")
 
-        # 3. 'Canto' (originally 40.379s-43.564s) must have its pre-verse tarareo detached (start >= 42.80s)
+        # 3. 'Canto' (originally 40.379s-43.564s) must have its pre-verse humming detached (start >= 42.80s).
         self.assertGreaterEqual(aligned[7].start, 42.80)
         self.assertAlmostEqual(aligned[7].end, 43.564, places=2)
 
@@ -613,4 +613,3 @@ class TestSotaOnomatopoeiasAndMelismas(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

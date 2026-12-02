@@ -190,7 +190,7 @@ def snap_transcribed_data_to_onsets(
         start = data.start
         duration = data.end - data.start
 
-        # Detect if this syllable starts a phrase or follows a pause (tarareos, intro, verse starts)
+        # Detect whether this syllable starts a phrase or follows a pause (humming, intro, or verse start).
         is_phrase_start = False
         prev_end_limit = 0.0
         if i == 0:
@@ -218,7 +218,7 @@ def snap_transcribed_data_to_onsets(
             raw_dist = cand_time - start
             dist = abs(raw_dist)
 
-            # Ecuación 3 (Swing Ratio 2/3:1/3): In swing mode, off-beat delayed onsets are favored over premature onsets
+            # Equation 3 (Swing Ratio 2/3:1/3): In swing mode, delayed off-beat onsets are favored over early onsets.
             if rhythm_grid_mode == "swing_ternary" and raw_dist > 0:
                 dist *= 0.85
 

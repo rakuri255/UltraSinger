@@ -26,9 +26,9 @@ def compute_autocorrelation_tempo(
     min_bpm: float = 80.0,
     max_bpm: float = 180.0,
 ) -> float:
-    """Módulo 2 MIR: Extracción de Tempo y Pulso (BPM) mediante Autocorrelación:
+    """MIR Module 2: Extract tempo and beat (BPM) using autocorrelation:
       R(k) = sum_n x[n] * x[n - k]
-    Los picos máximos de R(k) respecto al desfase k determinan la distancia exacta entre beats.
+    The peaks of R(k) at lag k determine the exact distance between beats.
     """
     if envelope is None or len(envelope) < 8 or frame_rate_hz <= 0:
         return 120.0
@@ -38,7 +38,7 @@ def compute_autocorrelation_tempo(
     if np.max(np.abs(x)) < 1e-8:
         return 120.0
 
-    # R(k) = sum_n x[n] x[n - k] para k >= 0
+    # R(k) = sum_n x[n] x[n - k] for k >= 0
     full_corr = np.correlate(x, x, mode="full")
     r_k = full_corr[len(full_corr) // 2 :]
 
@@ -51,7 +51,7 @@ def compute_autocorrelation_tempo(
     peak_offset = int(np.argmax(search_region))
     best_lag = min_lag + peak_offset
 
-    # Interpolación parabólica sub-muestra alrededor del pico k*
+    # Sub-sample parabolic interpolation around peak k*
     refined_lag = float(best_lag)
     if 1 <= best_lag < len(r_k) - 1:
         y0, y1, y2 = float(r_k[best_lag - 1]), float(r_k[best_lag]), float(r_k[best_lag + 1])
@@ -88,7 +88,7 @@ def get_bpm_from_data(data, sampling_rate):
                 if abs(bpm_reg - base_bpm) / max(1.0, base_bpm) < 0.12:
                     base_bpm = bpm_reg
 
-        # Refinar con Autocorrelación directa R(k) = sum_n x[n] x[n-k]
+        # Refine with direct autocorrelation R(k) = sum_n x[n] x[n-k]
         ac_bpm = compute_autocorrelation_tempo(onset_env, env_fps)
         norm_base = _octave_fix(base_bpm)
         if abs(ac_bpm - norm_base) / max(1.0, norm_base) < 0.08:

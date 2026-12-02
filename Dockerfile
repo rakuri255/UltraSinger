@@ -37,8 +37,8 @@ WORKDIR /app/UltraSinger
 # Using build isolation (without --no-build-isolation) so uv handles all build dependencies automatically
 RUN uv pip install --system --python 3.12 -e .
 
-# Ensure Levenshtein, SwiftF0, torchcrepe, audio-separator, onnxruntime-gpu (CUDA 12), rmvpe-onnx, and Spotify Basic Pitch are installed
-RUN uv pip install --system --python 3.12 Levenshtein "swift-f0==0.1.2" torchcrepe "audio-separator[gpu]" onnxruntime-gpu==1.20.0 rmvpe-onnx mir-eval \
+# Ensure Levenshtein, SwiftF0, audio-separator, onnxruntime-gpu (CUDA 12), rmvpe-onnx, and Spotify Basic Pitch are installed
+RUN uv pip install --system --python 3.12 Levenshtein "swift-f0==0.1.2" "audio-separator[gpu]" onnxruntime-gpu==1.20.0 rmvpe-onnx mir-eval \
     && uv pip install --system --python 3.12 --no-deps basic-pitch==0.4.0
 
 # Install PyTorch with CUDA support (override the CPU version from pyproject.toml)

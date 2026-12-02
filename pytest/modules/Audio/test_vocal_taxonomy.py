@@ -116,7 +116,7 @@ class VocalTaxonomyTest(unittest.TestCase):
     def test_instrumental_scat_purge_when_not_in_lyrics(self):
         # Non-scat song lyrics: "Hoy", "vamos", "a", "cantar"
         lyrics_words = ["Hoy", "vamos", "a", "cantar"]
-        # Whisper hallucinated a solo bridge tarareo: "Tararara"
+        # Whisper hallucinated a humming section over the instrumental bridge: "Tararara".
         whisper_segments = [
             {"word": "Tararara", "start": 25.0, "end": 28.0},
             {"word": "Hoy", "start": 30.0, "end": 30.5},

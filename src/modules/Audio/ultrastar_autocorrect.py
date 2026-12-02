@@ -104,10 +104,10 @@ class ArticulatoryAcousticFeatures:
 
 @dataclass
 class MIRMultidimensionalEvent:
-    """Evento estructurado del Motor de Análisis Acústico y Musical Multidimensional (MIR)."""
+    """Structured event from the multidimensional musical and acoustic analysis engine (MIR)."""
     timestamp_start: float
     timestamp_end: float
-    dimension: str  # 'Vibrato' | 'Tempo' | 'Acorde Dominante' | 'Respiración/Ruido' | 'Clímax/Drop'
+    dimension: str  # Analysis category: vibrato, tempo, dominant chord, breath/noise, or climax/drop.
     quantitative_value: str
 
 
@@ -117,10 +117,10 @@ def compute_zero_crossing_rate_frames(
     hop_length: int = 220,
     n_target_frames: Optional[int] = None,
 ) -> np.ndarray:
-    """Módulo 4 MIR: Tasa de Cruce por Cero (Zero-Crossing Rate - ZCR):
+    """MIR Module 4: Zero-crossing rate (ZCR):
       ZCR = (1 / 2N) * sum_{n=1}^{N} |sgn(x[n]) - sgn(x[n-1])|
-    Discrimina sonidos entonados (vocales con ZCR bajo < 0.08) de sonidos no entonados
-    (respiraciones, consonantes fricativas como 's', 'f', 'sh' y platillos con ZCR alto >= 0.18).
+    Distinguishes pitched sounds (vowels with low ZCR < 0.08) from unpitched sounds
+    (breaths, fricative consonants such as 's', 'f', 'sh', and cymbals with high ZCR >= 0.18).
     """
     sig = np.asarray(y, dtype=np.float64)
     if len(sig) < 2:
@@ -150,13 +150,13 @@ def analyze_multidimensional_mir_events(
     chroma: Optional[np.ndarray] = None,
     window_sec: float = 0.50,
 ) -> list[MIRMultidimensionalEvent]:
-    """Ejecuta los 5 Módulos del Motor de Análisis Acústico y Musical Multidimensional (MIR)
-    y devuelve eventos con (timestamp_start, timestamp_end, dimension, quantitative_value):
+    """Run the five modules of the multidimensional musical and acoustic analysis engine (MIR)
+    and return events with (timestamp_start, timestamp_end, dimension, quantitative_value):
       1. Vibrato: F_0(t) = F_c + A * sin(2*pi*f_m*t)
       2. Tempo: R(k) = sum_n x[n] * x[n-k]
-      3. Acorde Dominante: C(p) = sum_o |X(p + 12*o)|
-      4. Respiración/Ruido: ZCR = 1/(2N) * sum |sgn(x[n]) - sgn(x[n-1])|
-      5. Clímax/Drop: E_RMS = sqrt(1/N * sum x[n]^2)
+      3. Dominant chord: C(p) = sum_o |X(p + 12*o)|
+      4. Breath/noise: ZCR = 1/(2N) * sum |sgn(x[n]) - sgn(x[n-1])|
+      5. Climax/drop: E_RMS = sqrt(1/N * sum x[n]^2)
     """
     from modules.Audio.bpm import compute_autocorrelation_tempo
     from modules.Audio.key_detector import detect_dominant_chords_timeline
@@ -171,7 +171,7 @@ def analyze_multidimensional_mir_events(
     dt = float(np.mean(np.diff(times))) if len(times) > 1 else 0.010
     fps = 1.0 / max(1e-6, dt)
 
-    # Módulo 2: Tempo por Autocorrelación R(k) sobre la envolvente energética
+    # Module 2: Tempo from autocorrelation R(k) of the energy envelope.
     bpm_est = compute_autocorrelation_tempo(art_feat.rms, frame_rate_hz=fps)
     events.append(
         MIRMultidimensionalEvent(
@@ -182,7 +182,7 @@ def analyze_multidimensional_mir_events(
         )
     )
 
-    # Módulo 3: Identificación Armónica (Cromagrama 12 tonos)
+    # Module 3: Harmonic identification (12-tone chromagram).
     if chroma is not None:
         for ch_ev in detect_dominant_chords_timeline(chroma, times, window_sec=max(0.5, window_sec)):
             events.append(
@@ -194,7 +194,7 @@ def analyze_multidimensional_mir_events(
                 )
             )
 
-    # Módulos 1, 4 y 5 por ventanas temporales
+    # Modules 1, 4, and 5, evaluated over time windows.
     climax_thresh = float(np.percentile(art_feat.rms, 80)) if len(art_feat.rms) > 0 else 0.1
     curr_t = t_start_all
     step_w = max(0.25, window_sec)
@@ -204,7 +204,7 @@ def analyze_multidimensional_mir_events(
         idx_s = int(np.searchsorted(times, curr_t))
         idx_e = int(np.searchsorted(times, next_t))
         if idx_e > idx_s:
-            # Módulo 1: Vibrato (4 - 7.5 Hz)
+            # Module 1: Vibrato (4–7.5 Hz).
             if idx_e - idx_s >= 20:
                 is_vib, f_v, _ = evaluate_vibrato_sinusoid(
                     art_feat.f0_midi[idx_s:idx_e], times[idx_s:idx_e], f_min=4.0, f_max=7.5
@@ -219,7 +219,7 @@ def analyze_multidimensional_mir_events(
                         )
                     )
 
-            # Módulo 4: Respiración / Fricativa (ZCR alto)
+            # Module 4: Breath/fricative (high ZCR).
             if art_feat.zcr is not None and len(art_feat.zcr) >= idx_e:
                 zcr_win = float(np.mean(art_feat.zcr[idx_s:idx_e]))
                 conf_win = float(np.mean(art_feat.confidence[idx_s:idx_e]))
@@ -233,7 +233,7 @@ def analyze_multidimensional_mir_events(
                         )
                     )
 
-            # Módulo 5: Dinámica y Clímax/Drop (E_RMS)
+            # Module 5: Dynamics and climax/drop (E_RMS).
             rms_win = art_feat.rms[idx_s:idx_e]
             e_rms = float(np.sqrt(np.mean(rms_win ** 2)))
             if e_rms >= climax_thresh and climax_thresh > 1e-5:
@@ -277,18 +277,18 @@ def extract_articulatory_features(
     fft_freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
     times = librosa.frames_to_time(np.arange(mag.shape[1]), sr=sr, hop_length=hop_length)
 
-    # Ratio de Apertura Bucal (R_boca)
+    # Mouth-opening ratio (R_boca).
     f_formant_mask = (fft_freqs >= 300) & (fft_freqs <= 3400)
     f_fricative_mask = (fft_freqs >= 4000) & (fft_freqs <= 10000)
     e_formant = np.sum(mag[f_formant_mask, :] ** 2, axis=0)
     e_fricative = np.sum(mag[f_fricative_mask, :] ** 2, axis=0)
     r_boca = e_formant / (e_fricative + 1e-6)
 
-    # Planicidad y Centroide espectral
+    # Spectral flatness and centroid.
     spec_flat = librosa.feature.spectral_flatness(S=mag)[0]
     spec_cent = librosa.feature.spectral_centroid(S=mag, sr=sr)[0]
 
-    # Flujo Formántico: ||Delta MFCC||_2
+    # Formant flux: ||Delta MFCC||_2.
     mfcc = librosa.feature.mfcc(S=librosa.amplitude_to_db(mag + 1e-6), sr=sr, n_mfcc=13)
     if mfcc.shape[1] > 1:
         diff_mfcc = np.diff(mfcc, axis=1)
@@ -297,13 +297,13 @@ def extract_articulatory_features(
     else:
         delta_mfcc = np.zeros(mag.shape[1], dtype=np.float32)
 
-    # Envolvente RMS (Módulo 5 MIR: E_RMS = sqrt(1/N * sum x[n]^2)) y ZCR (Módulo 4 MIR)
+    # RMS envelope (MIR Module 5: E_RMS = sqrt(1/N * sum x[n]^2)) and ZCR (MIR Module 4).
     rms = librosa.feature.rms(S=mag, frame_length=n_fft)[0]
     zcr = compute_zero_crossing_rate_frames(
         y=y, frame_length=n_fft, hop_length=hop_length, n_target_frames=len(times)
     )
 
-    # Interpolar RMVPE f0 y confianza en la rejilla de 10 ms
+    # Interpolate RMVPE f0 and confidence onto the 10 ms grid.
     n_frames = len(times)
     f0_midi = np.zeros(n_frames, dtype=np.float32)
     conf = np.zeros(n_frames, dtype=np.float32)
@@ -326,7 +326,7 @@ def extract_articulatory_features(
             )
             f0_midi[conf < 0.15] = 0.0
 
-    # Ecuación 1: V_mask(t) = Conf_RMVPE(t) * Sigmoide(R_boca(t) - 1.5) * (1 - SpectralFlatness(t)) * Penalización_ZCR(t)
+    # Equation 1: V_mask(t) = Conf_RMVPE(t) * Sigmoid(R_boca(t) - 1.5) * (1 - SpectralFlatness(t)) * ZCR_Penalty(t).
     sig_arg = np.clip(2.0 * (r_boca - 1.5), -50.0, 50.0)
     sigmoid_rboca = 1.0 / (1.0 + np.exp(-sig_arg))
     zcr_penalty = np.where(zcr >= 0.22, np.clip(1.0 - (zcr - 0.15) * 2.5, 0.2, 1.0), 1.0)
@@ -481,10 +481,10 @@ def optimize_pitch_for_usdx_frames(
     center_midi_float: float,
     v_weights: np.ndarray,
 ) -> tuple[int, float]:
-    """Ecuación V: Maximizador directo de acierto tonal en USDX.
-    Prueba los enteros candidatos alrededor de center_midi_float y elige el que
-    maximiza directamente los frames dentro de +-1.5 semitones (con tolerancia de octava).
-    Devuelve (best_usdx_pitch, hit_ratio).
+    """Equation V: Direct maximizer of pitch accuracy in USDX.
+    Test integer candidates around center_midi_float and choose the one that
+    maximizes frames within +-1.5 semitones (with octave tolerance).
+    Return (best_usdx_pitch, hit_ratio).
     """
     if len(f0_valid) == 0:
         return int(round(center_midi_float)) - 48, 1.0
@@ -705,7 +705,7 @@ def evaluate_melisma_vs_vibrato(
     if np.sum(valid) < 15:
         return None
 
-    # Ecuación 1: Comprobar si la modulación es vibrato sinusoidal biológico
+    # Equation 1: Check whether the modulation is biological sinusoidal vibrato.
     is_vibrato, f_v, a_v = evaluate_vibrato_sinusoid(
         sub_f[valid],
         sub_t[valid],
@@ -714,7 +714,7 @@ def evaluate_melisma_vs_vibrato(
         max_amplitude_st=vibrato_max_amplitude_st,
     )
     if is_vibrato:
-        # Nota sólida con vibrato natural: NO partir en melisma ~
+        # A sustained note with natural vibrato must NOT be split into melisma notes (~).
         return None
 
     min_split_t = t_start + 0.150
@@ -722,7 +722,7 @@ def evaluate_melisma_vs_vibrato(
     if max_split_t <= min_split_t:
         return None
 
-    # Candidatos de partición: rejilla uniforme + punto de inflexión máxima de derivada |dF0/dt|
+    # Split candidates: uniform grid plus the inflection point with the largest |dF0/dt| derivative.
     grid_candidates = list(np.linspace(min_split_t, max_split_t, num=10))
     valid_t = sub_t[valid]
     valid_f = sub_f[valid]
@@ -756,10 +756,10 @@ def evaluate_melisma_vs_vibrato(
 
             pitch_diff = abs(mode1 - mode2)
             if pitch_diff >= min_semitone_diff and max(std1, std2) < 0.45:
-                # Condición física MIR de Melisma (dF0/dt != 0 y dF1/dt ~ 0):
-                # En la transición tonal sp_t, el timbre vocálico (formante F1 / flujo cepstral ||Delta MFCC||_2)
-                # debe permanecer estacionario (< 22.0). Si hay un pico brusco de formantes (>= 22.0),
-                # se trata de una articulación consonántica o cambio de vocal (diptongo), no un melisma ~.
+                # MIR melisma condition (dF0/dt != 0 and dF1/dt ~ 0):
+                # At the pitch transition sp_t, vowel timbre (formant F1 / cepstral flux ||Delta MFCC||_2)
+                # must remain stationary (< 22.0). A sharp formant peak (>= 22.0) indicates
+                # consonant articulation or a vowel change (diphthong), not a melisma (~).
                 boundary_mask = np.abs(sub_t - sp_t) <= 0.025
                 local_df1 = (
                     float(np.mean(sub_dmfcc[boundary_mask]))
@@ -1032,17 +1032,17 @@ def evaluate_karaoke_phrases_scoring(
     noise_gate: float,
     reference_words: Optional[list[str]] = None,
 ) -> list[dict]:
-    """Motor IA para Asistente de UltraStar (Karaoke Score & Analysis por Frase):
-    Evalúa cada frase cantada (delimitada por saltos de línea '-') integrando los 4 Módulos:
-      - MÓDULO 1: Análisis Léxico y de Vocables (Levenshtein OOV + Markov/Entropía -> lyric_accuracy_%)
-      - MÓDULO 2: Análisis de Afinación y Tono (F_0, Melisma dF0/dt != 0 & dF1/dt ~ 0, Vibrato 4-7 Hz -> pitch_accuracy_%)
-      - MÓDULO 3: Análisis de Ritmo y Tiempo (Autocorrelación R(k) + Transitorios T_crest -> timing_accuracy_%)
-      - MÓDULO 4: Dinámica, Energía y Estilo (Tarareo C < 1000 Hz, Penalización ZCR fuera de tiempo, Potencia E_RMS)
-    Devuelve una lista de diccionarios JSON-serializables con:
+    """UltraStar AI assistant for karaoke scoring and per-phrase analysis.
+    Evaluate each sung phrase (delimited by '-' line breaks) using four modules:
+      - MODULE 1: Lexical and vocable analysis (Levenshtein OOV + Markov/entropy -> lyric_accuracy_%)
+      - MODULE 2: Pitch analysis (F_0, melisma dF0/dt != 0 & dF1/dt ~ 0, vibrato 4–7 Hz -> pitch_accuracy_%)
+      - MODULE 3: Rhythm and timing analysis (autocorrelation R(k) + transients T_crest -> timing_accuracy_%)
+      - MODULE 4: Dynamics, energy, and style (humming C < 1000 Hz, out-of-time ZCR penalty, E_RMS power)
+    Return a JSON-serializable list of dictionaries with:
       - 'pitch_accuracy_%'
       - 'timing_accuracy_%'
       - 'lyric_accuracy_%'
-      - 'bonus_techniques' (ej. ['Vibrato', 'Melisma', 'Tarareo'])
+      - 'bonus_techniques' (e.g. ['Vibrato', 'Melisma', 'Tarareo'])
       - 'overall_score'
     """
     from modules.Audio.bpm import compute_autocorrelation_tempo
@@ -1099,7 +1099,7 @@ def evaluate_karaoke_phrases_scoring(
                     ref_cursor += 1
                     lyric_sims.append(max(sim, 0.85 if is_scat_or_adlib_pattern(w_clean) else sim))
                 else:
-                    # Validar vocable repetitivo (Markov/Entropía) o palabra léxica
+                    # Validate a repetitive vocable (Markov/entropy) or a lexical word.
                     h_c, r_red = compute_phonotactic_entropy_and_reduplication(w_clean)
                     _, is_jit = compute_levenshtein_oov_distance(w_clean)
                     if is_scat_or_adlib_pattern(w_clean) or h_c < 1.15 or r_red >= 0.50 or not is_jit:
@@ -1128,7 +1128,7 @@ def evaluate_karaoke_phrases_scoring(
             active_mask = sub_rms >= noise_gate
             covered_frames += int(np.sum(active_mask))
 
-            # Módulo 4.1: Tarareo de estilo (Boca cerrada: C < 1000 Hz con energía sostenida)
+            # Module 4.1: Humming style (closed mouth: C < 1000 Hz with sustained energy).
             rms_mean_n = float(np.mean(sub_rms))
             rms_cv_n = float(np.std(sub_rms) / (rms_mean_n + 1e-6))
             if detect_closed_mouth_humming_acoustics(
@@ -1139,13 +1139,13 @@ def evaluate_karaoke_phrases_scoring(
                 if "Tarareo" not in bonus_set:
                     bonus_set.append("Tarareo")
 
-            # Módulo 2.1: Melisma acústico (dF0/dt != 0 y dF1/dt ~ 0)
+            # Module 2.1: Acoustic melisma (dF0/dt != 0 and dF1/dt ~ 0).
             if (nt_e - nt_s) >= 0.350 and "Melisma" not in bonus_set:
                 mel_chk = evaluate_melisma_vs_vibrato(art_feat, nt_s, nt_e)
                 if mel_chk is not None:
                     bonus_set.append("Melisma")
 
-            # Módulo 2.2: Vibrato controlado (4-7 Hz)
+            # Module 2.2: Controlled vibrato (4–7 Hz).
             if n_len >= 20:
                 is_vib, _, a_v = evaluate_vibrato_sinusoid(
                     sub_f0, times[i_s:i_e], f_min=4.0, f_max=7.5, max_amplitude_st=1.5
@@ -1171,7 +1171,7 @@ def evaluate_karaoke_phrases_scoring(
                 voiced_frames += int(np.sum(v_valid))
                 hit_frames += int(np.sum(hits))
 
-        # Módulo 3.1: Precisión de pulso R(k) y cobertura temporal
+        # Module 3.1: Pulse accuracy R(k) and temporal coverage.
         cov_pct = (covered_frames / max(1, total_note_frames)) * 100.0
         pulse_consistency = 100.0
         if idx_pe - idx_ps >= 16:
@@ -1189,7 +1189,7 @@ def evaluate_karaoke_phrases_scoring(
         pitch_acc = float(np.clip((hit_frames / max(1, voiced_frames)) * 100.0, 0.0, 100.0)) if voiced_frames > 0 else 100.0
         lyric_acc = float(np.clip(np.mean(lyric_sims) * 100.0, 0.0, 100.0)) if lyric_sims else 100.0
 
-        # Módulo 4.2 y 4.3: Penalización por ZCR fuera de tiempo y bonificación por potencia E_RMS en Golden Notes
+        # Modules 4.2 and 4.3: Penalize out-of-time ZCR and reward E_RMS power on Golden Notes.
         zcr_penalty_pts = 0
         if art_feat.zcr is not None and idx_pe > idx_ps:
             zcr_phrase = art_feat.zcr[idx_ps:idx_pe]
@@ -1660,64 +1660,6 @@ def autocorrect_song(
     print(f"{ULTRASINGER_HEAD} Extracting vocal pitch for calibration with {blue_highlighted(pitcher_name)}...")
     pitched_data = get_pitch_with_file(vocal_path, pitcher_name=pitcher_name, device=device)
 
-    # Ecuación IV: Fusión Sensorial Bayesiana Dual (RMVPE + CREPE Full) en GPU (RTX 4060)
-    if device == "cuda" and pitcher_name == "rmvpe":
-        try:
-            import torch
-            import gc
-            if torch.cuda.is_available():
-                print(f"{ULTRASINGER_HEAD} {cyan_highlighted('Dual Neural Pitch Ensemble:')} Fusing RMVPE + CREPE Full (CNN 22M) on RTX GPU...")
-                crepe_data = get_pitch_with_file(vocal_path, pitcher_name="crepe", device="cuda")
-                if crepe_data and len(crepe_data.frequencies) > 0 and len(pitched_data.frequencies) > 0:
-                    r_t = np.array(pitched_data.times)
-                    r_f = np.array(pitched_data.frequencies)
-                    r_c = np.array(pitched_data.confidence)
-                    c_t = np.array(crepe_data.times)
-                    c_f = np.array(crepe_data.frequencies)
-                    c_c = np.array(crepe_data.confidence)
-
-                    c_f_interp = np.interp(r_t, c_t, c_f, left=0.0, right=0.0)
-                    c_c_interp = np.interp(r_t, c_t, c_c, left=0.0, right=0.0)
-
-                    fused_freqs = []
-                    fused_confs = []
-                    for k in range(len(r_t)):
-                        rf_k, rc_k = r_f[k], r_c[k]
-                        cf_k, cc_k = c_f_interp[k], c_c_interp[k]
-                        if rf_k >= 65.0 and cf_k >= 65.0:
-                            rm_k = librosa.hz_to_midi(rf_k)
-                            cm_k = librosa.hz_to_midi(cf_k)
-                            diff = abs(rm_k - cm_k)
-                            if diff <= 1.0:
-                                w_r = rc_k ** 2
-                                w_c = cc_k ** 2
-                                fused_m = (w_r * rm_k + w_c * cm_k) / (w_r + w_c + 1e-6)
-                                fused_freqs.append(float(librosa.midi_to_hz(fused_m)))
-                                fused_confs.append(float(max(rc_k, cc_k)))
-                            elif 10.5 <= diff <= 13.5:
-                                fused_freqs.append(rf_k)
-                                fused_confs.append(rc_k)
-                            elif rc_k < 0.25 and cc_k >= 0.50:
-                                fused_freqs.append(cf_k)
-                                fused_confs.append(cc_k)
-                            else:
-                                fused_freqs.append(rf_k if rc_k >= cc_k else cf_k)
-                                fused_confs.append(float(max(rc_k, cc_k)))
-                        elif cf_k >= 65.0 and cc_k >= 0.40 and rf_k < 65.0:
-                            fused_freqs.append(cf_k)
-                            fused_confs.append(cc_k)
-                        else:
-                            fused_freqs.append(rf_k)
-                            fused_confs.append(rc_k)
-
-                    pitched_data.frequencies = fused_freqs
-                    pitched_data.confidence = fused_confs
-                del crepe_data
-                gc.collect()
-                torch.cuda.empty_cache()
-        except Exception as e_ens:
-            print(f"{ULTRASINGER_HEAD} Dual neural ensemble note: {e_ens}")
-
     # Temporal Median Smoothing (ISMIR): 3-frame median filter removes transient 10ms octave jumps while preserving attacks
     if pitched_data and len(pitched_data.frequencies) > 0:
         from scipy.ndimage import median_filter
@@ -1886,13 +1828,13 @@ def autocorrect_song(
         new_gap = original_gap
         surviving_items = [l for idx, l in enumerate(lines) if idx not in dead_cluster_indices]
 
-        # Ecuación I en Autocorrect: Re-anclar palabras iniciales huérfanas ('Yo~' + '-' + 'quiero...')
-        # que fueron partidas por un tarareo previo antes de la frase real
+        # Equation I in autocorrect: re-anchor orphaned opening words ('Yo~' + '-' + 'quiero...')
+        # that were split apart by preceding humming before the actual phrase.
         repaired_items: list[UltraStarLine] = []
         idx_s_item = 0
         while idx_s_item < len(surviving_items):
             curr_item = surviving_items[idx_s_item]
-            # Detectar patrón: [Nota_1 (palabra corta)] + [opcional Nota_2 ('~')] + [LineBreak '-'] + [Nota_siguiente minúscula tras brecha > 2.0s]
+            # Detect the pattern: [Note_1 (short word)] + [optional Note_2 ('~')] + [LineBreak '-'] + [lowercase next note after a gap > 2.0s].
             if (
                 curr_item.is_note
                 and curr_item.word.strip() != "~"
@@ -1923,7 +1865,7 @@ def autocorrect_song(
                     next_w_clean = next_note.word.strip()
 
                     if gap_sec >= 2.0 and next_w_clean and next_w_clean[0].islower():
-                        # Re-anclar curr_item justo antes de next_note y eliminar los '~' y '-' intermedios
+                        # Re-anchor curr_item just before next_note and remove the intervening '~' and '-'.
                         target_dur_beats = max(4, int(round(0.26 / beat_sec)))
                         curr_item.start_beat = max(0, next_note.start_beat - target_dur_beats - 1)
                         curr_item.duration_beats = target_dur_beats
@@ -1989,14 +1931,14 @@ def autocorrect_song(
                     n1["legato_right"] = True
                     n2["legato_left"] = True
 
-        # Step D: Equation 1 & Equation II - Vowel Onset Point (VOP), Leading Silence Gate & Pre-Verse Tarareo Detachment
+        # Step D: Equation 1 & Equation II - Vowel Onset Point (VOP), Leading Silence Gate & Pre-Verse Humming Detachment.
         for idx_n, n_entry in enumerate(note_entries):
             t_s = n_entry["t_start"]
             t_e = n_entry["t_end"]
             orig_dur = max(0.030, t_e - t_s)
             min_allowed_dur = 0.060
 
-            # Ecuación II: Si una sílaba inicial de frase absorbió >1.15s de tarareo previo antes de la siguiente sílaba
+            # Equation II: A phrase-initial syllable may have absorbed >1.15 s of preceding humming before the next syllable.
             is_phrase_head = (idx_n == 0) or ((t_s - note_entries[idx_n - 1]["t_end"]) >= 0.35)
             has_close_follower = (
                 idx_n < len(note_entries) - 1
@@ -2024,8 +1966,8 @@ def autocorrect_song(
             if len(v_idx) > 0:
                 first_v = float(art_feat.times[v_idx[0]])
                 last_v = float(art_feat.times[v_idx[-1]])
-                # Ecuación II (Leading Silence Gate): Si la nota empieza en silencio antes de la voz,
-                # avanzar t_s directamente hacia first_v sin el bloqueo artificial del 60%
+                # Equation II (Leading Silence Gate): If the note starts in silence before the vocal onset,
+                # move t_s directly toward first_v without the artificial 60% cap.
                 if not n_entry["legato_left"] and first_v > t_s + 0.020:
                     init_s_idx = int(np.searchsorted(art_feat.times, t_s))
                     init_v_idx = int(np.searchsorted(art_feat.times, first_v))
@@ -2137,7 +2079,7 @@ def autocorrect_song(
                         b_start = 0
                     if prev_end_beat >= 0 and b_start < prev_end_beat:
                         b_start = prev_end_beat
-                    # Ecuación VI: Anclado al tiempo físico absoluto para evitar arrastre en cascada
+                    # Equation VI: Anchor to absolute physical time to prevent cascading drift.
                     b_end = max(b_start + 1, b_end)
                     d_beat = b_end - b_start
 
@@ -2207,9 +2149,9 @@ def autocorrect_song(
         all_notes = [nl for nl in final_output_lines if nl.is_note]
         fold_octave_jumps(all_notes)
 
-        # Suavizado de Freestyle Aislado Intra-Frase:
-        # Si una sílaba léxica corta fue marcada como 'F' pero está flanqueada inmediatamente (< 0.25s)
-        # por notas cantadas normales (':' o '*') y no es una onomatopeya percusiva, restaurar ':' para continuidad melódica.
+        # Smooth isolated freestyle notes within a phrase:
+        # If a short lexical syllable was marked 'F' but is immediately flanked (< 0.25s)
+        # by normal sung notes (':' or '*') and is not percussive onomatopoeia, restore ':' for melodic continuity.
         for idx_nl in range(1, len(all_notes) - 1):
             curr_nl = all_notes[idx_nl]
             prev_nl = all_notes[idx_nl - 1]
@@ -2247,7 +2189,7 @@ def autocorrect_song(
             pitched_data=pitched_data,
         )
 
-    # SOTA Rule 4: Re-asignación Inteligente de Notas Doradas (*) con Ponderación de Clímax/Drop (Módulo 5 MIR: E_RMS)
+    # SOTA Rule 4: Intelligently reassign Golden Notes (*) using climax/drop weighting (MIR Module 5: E_RMS).
     total_beats = sum(n.duration_beats for n in final_output_lines if n.is_note)
     target_golden_beats = int(total_beats * 0.18)
     current_golden_beats = 0

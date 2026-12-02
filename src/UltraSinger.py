@@ -306,9 +306,8 @@ def run() -> tuple[str, Score, Score]:
     """The processing function of this program"""
     if settings.autocorrect:
         from modules.Audio.ultrastar_autocorrect import autocorrect_song, find_song_folders_in_dir
-        force_crepe_cpu = getattr(settings, "force_crepe_cpu", False)
-        device = "cpu" if settings.force_cpu or (force_crepe_cpu and settings.pitcher == "crepe") else settings.pytorch_device
-        pitcher = getattr(settings, "pitcher", "crepe")
+        device = "cpu" if settings.force_cpu else settings.pytorch_device
+        pitcher = getattr(settings, "pitcher", "rmvpe")
 
         target_folders = find_song_folders_in_dir(settings.input_file_path)
         if not target_folders:
@@ -1260,22 +1259,15 @@ def pitch_audio(
     """Pitch audio"""
 
     pitching_config = f"{settings.pitcher}_{settings.ignore_audio}"
-    if settings.pitcher == "crepe":
-        pitching_config += f"_{settings.crepe_model_capacity}_{settings.crepe_step_size}"
     pitched_data_path = os.path.join(process_data_paths.cache_folder_path, f"{pitching_config}.json")
     cache_available = check_file_exists(pitched_data_path)
 
     if settings.skip_cache_pitch_detection or not cache_available:
-        force_crepe_cpu = getattr(settings, "force_crepe_cpu", False)
-        device = "cpu" if settings.force_cpu or (force_crepe_cpu and settings.pitcher == "crepe") else settings.pytorch_device
-        pitcher_kwargs = {}
-        if settings.pitcher == "crepe":
-            pitcher_kwargs["model_capacity"] = settings.crepe_model_capacity
+        device = "cpu" if settings.force_cpu else settings.pytorch_device
         pitched_data = get_pitch_with_file(
             process_data_paths.processing_audio_path,
             pitcher_name=settings.pitcher,
             device=device,
-            **pitcher_kwargs
         )
 
         # Free GPU VRAM after pitch extraction
@@ -1366,10 +1358,6 @@ def init_settings(argv: list[str]) -> Settings:
             settings.keep_numbers = True
         elif opt in ("--language"):
             settings.language = arg
-        elif opt in ("--crepe"):
-            settings.crepe_model_capacity = arg
-        elif opt in ("--crepe_step_size"):
-            settings.crepe_step_size = int(arg)
         elif opt in ("--plot"):
             settings.create_plot = True
         elif opt in ("--midi"):
@@ -1389,8 +1377,6 @@ def init_settings(argv: list[str]) -> Settings:
             os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
         elif opt in ("--force_whisper_cpu"):
             settings.force_whisper_cpu = True
-        elif opt in ("--force_crepe_cpu"):
-            settings.force_crepe_cpu = True
         elif opt in ("--format_version"):
             if arg == FormatVersion.V0_3_0.value:
                 settings.format_version = FormatVersion.V0_3_0
@@ -1523,8 +1509,6 @@ def init_settings(argv: list[str]) -> Settings:
             settings.pitch_engine = arg_clean
         elif opt in ("--bs_roformer_model"):
             settings.bs_roformer_model = arg
-        elif opt in ("--crepe_model"):
-            settings.crepe_model_capacity = arg
         elif opt in ("--keep_input_names"):
             settings.keep_input_names = True
         elif opt in ("--disable_musicbrainz"):
@@ -1565,8 +1549,6 @@ def arg_options():
     long = [
         "ifile=",
         "ofile=",
-        "crepe=",
-        "crepe_step_size=",
         "demucs=",
         "whisper=",
         "whisper_align_model=",
@@ -1583,7 +1565,6 @@ def arg_options():
         "ignore_audio",
         "force_cpu",
         "force_whisper_cpu",
-        "force_crepe_cpu",
         "format_version=",
         "keep_cache",
         "musescore_path=",
@@ -1623,7 +1604,6 @@ def arg_options():
         "duet-engine=",
         "pitcher=",
         "bs_roformer_model=",
-        "crepe_model=",
         "keep_input_names",
         "disable_musicbrainz",
         "to_whisper_out",

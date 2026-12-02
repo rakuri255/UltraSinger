@@ -41,7 +41,6 @@ dependencies = [
     "pillow",
     "audio-separator>=0.47.0",
     "onnxruntime-gpu==1.20.0",
-    "torchcrepe>=0.0.24",
     "rmvpe-onnx>=0.2.3",
     "mir-eval>=0.8.2",
 ]
