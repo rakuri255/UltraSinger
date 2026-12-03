@@ -38,6 +38,25 @@ def make_song(
     return song
 
 
+def make_song_with_notes(notes):
+    song = UltrastarTxtValue()
+    song.gap = "0"
+    song.bpm = "30"
+    song.UltrastarNoteLines = [
+        UltrastarNoteLine(
+            startBeat=index,
+            startTime=0,
+            endTime=0,
+            duration=1,
+            pitch=pitch,
+            word=f"note-{index}",
+            noteType=note_type,
+        )
+        for index, (pitch, note_type) in enumerate(notes)
+    ]
+    return song
+
+
 def test_map_to_datapoints_keeps_gaps_and_freestyle_notes():
     song = UltrastarTxtValue()
     song.gap = "0"
@@ -142,6 +161,50 @@ def test_compare_pitches_counts_octave_matches_in_zero_shift_ratios():
     assert result[1] == 0.0
     assert result[2][0] == 1.0
     assert result[3][0] == 1.0
+
+
+def test_compare_pitches_uses_signed_modulo_for_transposition_buckets():
+    reference = make_song_with_notes(
+        [
+            (0, UltrastarTxtNoteTypeTag.NORMAL),
+            (11, UltrastarTxtNoteTypeTag.NORMAL),
+        ]
+    )
+    generated = make_song_with_notes(
+        [
+            (1, UltrastarTxtNoteTypeTag.NORMAL),
+            (12, UltrastarTxtNoteTypeTag.NORMAL),
+        ]
+    )
+
+    result = compare_pitches(reference, generated)
+
+    assert result[2][11] == 1.0
+    assert result[3][11] == 1.0
+    assert result[2][1] == 0.0
+    assert result[3][1] == 0.0
+
+
+def test_compare_pitches_includes_freestyle_matches_in_every_shift_bucket():
+    reference = make_song_with_notes(
+        [
+            (0, UltrastarTxtNoteTypeTag.FREESTYLE),
+            (12, UltrastarTxtNoteTypeTag.NORMAL),
+        ]
+    )
+    generated = make_song_with_notes(
+        [
+            (12, UltrastarTxtNoteTypeTag.NORMAL),
+            (13, UltrastarTxtNoteTypeTag.NORMAL),
+        ]
+    )
+
+    result = compare_pitches(reference, generated)
+
+    assert result[2][0] == 0.5
+    assert result[3][0] == 0.5
+    assert result[2][11] == 1.0
+    assert result[3][11] == 1.0
 
 
 def test_compare_pitches_handles_empty_generated_output():

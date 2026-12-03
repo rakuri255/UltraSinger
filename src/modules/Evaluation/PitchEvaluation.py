@@ -64,6 +64,7 @@ def compare_pitches(
         raise ValueError("Reference contains no pitch datapoints to compare.")
 
     matches = 0
+    freestyle_matches = 0
     pitch_shift_matches = [0] * 12
     pitch_where_should_be_no_pitch = 0
     no_pitch_where_should_be_pitch = 0
@@ -71,18 +72,17 @@ def compare_pitches(
         if input_pitch == NO_PITCH and output_pitch == NO_PITCH:
             continue
 
-        if input_pitch == output_pitch or (
-            input_pitch == FREESTYLE and output_pitch != NO_PITCH
-        ):
+        if input_pitch == FREESTYLE and output_pitch != NO_PITCH:
+            matches += 1
+            freestyle_matches += 1
+        elif input_pitch == output_pitch:
             matches += 1
         elif input_pitch == NO_PITCH:
             pitch_where_should_be_no_pitch += 1
         elif output_pitch == NO_PITCH:
             no_pitch_where_should_be_pitch += 1
         else:
-            _, input_pitch_remainder = divmod(input_pitch, 12)
-            _, output_pitch_remainder = divmod(output_pitch, 12)
-            pitch_difference = abs(input_pitch_remainder - output_pitch_remainder)
+            pitch_difference = (input_pitch - output_pitch) % 12
             pitch_shift_matches[pitch_difference] += 1
 
     input_match_ratio = matches / input_pitched_datapoints
@@ -93,9 +93,9 @@ def compare_pitches(
     input_pitch_shift_match_ratios = {}
     output_pitch_shift_match_ratios = {}
     for index, pitch_shift_matches_item in enumerate(pitch_shift_matches):
-        pitch_shift_matches_count = pitch_shift_matches_item
+        pitch_shift_matches_count = pitch_shift_matches_item + freestyle_matches
         if index == 0:
-            pitch_shift_matches_count += matches
+            pitch_shift_matches_count += matches - freestyle_matches
         input_pitch_shift_match_ratios[index] = (
             pitch_shift_matches_count / input_pitched_datapoints
         )
