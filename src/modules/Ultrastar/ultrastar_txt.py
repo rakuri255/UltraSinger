@@ -125,7 +125,7 @@ class UltrastarTxtValue:
     video = None
     videoUrl = None
     videoGap = None
-    gap = ""
+    gap = "0"
     bpm = ""
     language = None
     cover = None

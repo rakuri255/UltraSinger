@@ -9,7 +9,7 @@ import librosa
 
 from packaging import version
 
-from modules import os_helper
+from modules import os_helper, timer
 from modules.init_interactive_mode import init_settings_interactive
 from modules.Audio.denoise import denoise_vocal_audio
 from modules.Audio.separation import separate_vocal_from_audio
@@ -58,7 +58,7 @@ from modules.Speech_Recognition.TranscribedData import TranscribedData
 from modules.Speech_Recognition.Whisper import WhisperModel
 from modules.Ultrastar.ultrastar_score_calculator import Score, calculate_score_points
 from modules.Ultrastar.ultrastar_txt import FILE_ENCODING, FormatVersion
-from modules.Ultrastar.coverter.ultrastar_txt_converter import from_ultrastar_txt, \
+from modules.Ultrastar.converter.ultrastar_txt_converter import from_ultrastar_txt, \
     create_ultrastar_txt_from_midi_segments, create_ultrastar_txt_from_automation
 from modules.Ultrastar.ultrastar_parser import parse_ultrastar_txt
 from modules.common_print import print_support, print_help, print_version
@@ -571,7 +571,7 @@ def CreateUltraStarTxt(process_data: ProcessData):
     if settings.calculate_score:
         simple_score, accurate_score = calculate_score_points(process_data, ultrastar_file_output)
 
-    # Add calculated score to Ultrastar txt
+        # Add calculated score to Ultrastar txt
     #Todo: Missing Karaoke
     if simple_score is not None:
         ultrastar_writer.add_score_to_ultrastar_txt(ultrastar_file_output, simple_score)
@@ -598,17 +598,17 @@ def CreateProcessAudio(process_data) -> str:
         )
         process_data.process_data_paths.vocals_audio_file_path = os.path.join(audio_separation_folder_path, "vocals.wav")
         process_data.process_data_paths.instrumental_audio_file_path = os.path.join(audio_separation_folder_path, "no_vocals.wav")
-        
+
         input_path = process_data.process_data_paths.vocals_audio_file_path
 
     else:
         input_path = process_data.process_data_paths.audio_output_file_path
-        
+
     # Denoise vocal audio
     denoised_output_path = os.path.join(
         process_data.process_data_paths.cache_folder_path, process_data.basename + "_denoised.wav"
     )
-    
+
     denoise_vocal_audio(input_path, denoised_output_path, settings.skip_cache_denoise_vocal_audio)
 
     # Convert to mono audio
