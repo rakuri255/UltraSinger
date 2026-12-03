@@ -14,39 +14,29 @@ def map_to_datapoints(
     ultrastar_class: UltrastarTxtValue, step_size: int = 10
 ) -> list[int]:
     """Map UltraStar pitches to fixed-size time datapoints for comparison."""
-    gap = float(ultrastar_class.gap.replace(",", "."))
     data = []
 
-    previous_step = -step_size
+    previous_end_step = 0
     for pos, note_line in enumerate(ultrastar_class.UltrastarNoteLines):
-        start_time = int(
-            get_start_time_from_ultrastar(ultrastar_class, pos) * 1000 + gap
-        )
-        end_time = int(
-            get_end_time_from_ultrastar(ultrastar_class, pos) * 1000 + gap
-        )
+        start_time = int(get_start_time_from_ultrastar(ultrastar_class, pos) * 1000)
+        end_time = int(get_end_time_from_ultrastar(ultrastar_class, pos) * 1000)
 
         start_nearest_step = (start_time + step_size - 1) // step_size * step_size
         end_nearest_step = (end_time + step_size - 1) // step_size * step_size
-
-        if previous_step == start_nearest_step:
-            start_nearest_step += step_size
-
-        duration = end_nearest_step - start_nearest_step
-
-        if duration < 10:
+        effective_start_step = max(start_nearest_step, previous_end_step)
+        if end_nearest_step - effective_start_step < step_size:
             continue
 
-        gap_steps_count = (start_nearest_step - previous_step - step_size) // step_size
+        gap_steps_count = (effective_start_step - previous_end_step) // step_size
         data += [NO_PITCH] * gap_steps_count
 
-        pitch_steps_count = duration // step_size
+        pitch_steps_count = (end_nearest_step - effective_start_step) // step_size
         if note_line.noteType == UltrastarTxtNoteTypeTag.FREESTYLE:
             data += [FREESTYLE] * pitch_steps_count
         else:
             data += [int(note_line.pitch)] * pitch_steps_count
 
-        previous_step = end_nearest_step
+        previous_end_step = end_nearest_step
 
     return data
 
@@ -70,6 +60,8 @@ def compare_pitches(
 
     input_pitched_datapoints = len([x for x in input_datapoints if x != NO_PITCH])
     output_pitched_datapoints = len([x for x in output_datapoints if x != NO_PITCH])
+    if input_pitched_datapoints == 0:
+        raise ValueError("Reference contains no pitch datapoints to compare.")
 
     matches = 0
     pitch_shift_matches = [0] * 12
@@ -94,7 +86,9 @@ def compare_pitches(
             pitch_shift_matches[pitch_difference] += 1
 
     input_match_ratio = matches / input_pitched_datapoints
-    output_match_ratio = matches / output_pitched_datapoints
+    output_match_ratio = (
+        matches / output_pitched_datapoints if output_pitched_datapoints else 0.0
+    )
 
     input_pitch_shift_match_ratios = {}
     output_pitch_shift_match_ratios = {}
@@ -103,14 +97,18 @@ def compare_pitches(
         if index == 0:
             pitch_shift_matches_count += matches
         input_pitch_shift_match_ratios[index] = (
-            pitch_shift_matches_item / input_pitched_datapoints
+            pitch_shift_matches_count / input_pitched_datapoints
         )
         output_pitch_shift_match_ratios[index] = (
-            pitch_shift_matches_item / output_pitched_datapoints
+            pitch_shift_matches_count / output_pitched_datapoints
+            if output_pitched_datapoints
+            else 0.0
         )
 
     output_pitch_where_should_be_no_pitch_ratio = (
         pitch_where_should_be_no_pitch / output_pitched_datapoints
+        if output_pitched_datapoints
+        else 0.0
     )
     output_no_pitch_where_should_be_pitch_ratio = (
         no_pitch_where_should_be_pitch / input_pitched_datapoints

@@ -90,32 +90,29 @@ def main() -> None:
         test_run.tested_songs.append(tested_song)
         try:
             output_txt, _, _ = UltraSinger.run()
+            output_folder_name = f"{test_song.input_ultrastar_class.artist} - {test_song.input_ultrastar_class.title}"
+            output_folder = os.path.join(test_run_songs_folder, output_folder_name)
+
+            if not os.path.isfile(output_txt):
+                raise FileNotFoundError(
+                    f"Could not find song txt in '{output_folder}'."
+                )
+
+            ultrastar_class = ultrastar_parser.parse(output_txt)
+            (
+                input_match_ratio,
+                output_match_ratio,
+                input_pitch_shift_match_ratios,
+                output_pitch_shift_match_ratios,
+                pitch_where_should_be_no_pitch_ratio,
+                no_pitch_where_should_be_pitch_ratio,
+            ) = compare_pitches(test_song.input_ultrastar_class, ultrastar_class)
         except Exception as error:
             print(
                 f"{ULTRASINGER_HEAD} {red_highlighted('Error!')} Failed to process {test_song.input_txt}\n{error}."
             )
             traceback.print_exc()
             continue
-
-        output_folder_name = f"{test_song.input_ultrastar_class.artist} - {test_song.input_ultrastar_class.title}"
-        output_folder = os.path.join(test_run_songs_folder, output_folder_name)
-
-        if not os.path.isfile(output_txt):
-            print(
-                f"{ULTRASINGER_HEAD} {red_highlighted('Error!')} Could not find song txt in '{output_folder}'."
-            )
-            test_run.tested_songs.append(tested_song)
-            continue
-
-        ultrastar_class = ultrastar_parser.parse(output_txt)
-        (
-            input_match_ratio,
-            output_match_ratio,
-            input_pitch_shift_match_ratios,
-            output_pitch_shift_match_ratios,
-            pitch_where_should_be_no_pitch_ratio,
-            no_pitch_where_should_be_pitch_ratio,
-        ) = compare_pitches(test_song.input_ultrastar_class, ultrastar_class)
 
         tested_song.output_path = output_txt
         tested_song.success = True
@@ -149,7 +146,7 @@ def find_ultrastar_song(
                 txt_file = os.path.join(song_folder, song_folder_item)
                 ultrastar_class = ultrastar_parser.parse(txt_file)
 
-                if ultrastar_class.mp3 != "" or not require_audio:
+                if ultrastar_class.mp3 or ultrastar_class.audio or not require_audio:
                     return txt_file, ultrastar_class
                 else:
                     print(
