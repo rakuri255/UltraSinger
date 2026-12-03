@@ -1,3 +1,9 @@
+# Version: 0.0.14.dev1
+Date: 2026.12.03
+- Changes:
+  - Add an evaluation workflow for comparing generated pitches with existing UltraStar songs
+
+
 # Version: 0.0.13
 Date: 2026.12.02
 - Changes:

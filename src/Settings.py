@@ -11,7 +11,7 @@ from modules.Ultrastar.ultrastar_txt import FormatVersion
 @dataclass_json
 @dataclass
 class Settings:
-    APP_VERSION: str = "0.0.13"
+    APP_VERSION: str = "0.0.14.dev1"
     CONFIDENCE_THRESHOLD: float = 0.6
     CONFIDENCE_PROMPT_TIMEOUT: int = 4
 
