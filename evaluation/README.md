@@ -39,7 +39,7 @@ transposed inputs
 ## Which script should I run?
 
 - `UltraSingerEvaluation.py` **runs the actual evaluation**. It processes each reference song and compares the generated pitches with the pitches in the supplied UltraStar file. Run this first.
-- `UltraSingerMetaEvaluation.py` **summarizes previous evaluation runs**. It reads their `run.json` files from `evaluation/output`; it does not process songs or create a new run. Run it after at least one successful evaluation. It prints statistics for each run, but does not calculate a direct run-to-run difference.
+- `UltraSingerMetaEvaluation.py` **summarizes previous evaluation runs**. It reads their `run.json` files from `evaluation/output`; it does not process songs or create a new run. It prints a short summary and writes the readable per-run report to `evaluation/output/meta_evaluation.md`. It does not calculate a direct run-to-run difference.
 
 ## Running the evaluation
 
@@ -133,7 +133,7 @@ evaluation
 
 ## TODO
 
-- automate comparison in [UltraSingerMetaEvaluation.py](..%2Fsrc%2FUltraSingerMetaEvaluation.py) instead of just printing each run's measurements
+- add direct run-to-run comparisons in [UltraSingerMetaEvaluation.py](..%2Fsrc%2FUltraSingerMetaEvaluation.py)
 - currently only pitch accuracy is being measured, text accuracy should be measured as well
 - the cached file's configuration is part of their filename, this will quickly become unmanageable, a better way to store this information should be found
 - the tool could verify that there are no changes according to git and store the latest commit hash for a test run ([TestRun.py](..%2Fsrc%2Fmodules%2FEvaluation%2FTestRun.py))
