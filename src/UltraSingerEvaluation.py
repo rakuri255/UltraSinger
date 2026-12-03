@@ -179,7 +179,7 @@ def initialize_settings():
         print(f"{ULTRASINGER_HEAD} No custom settings found under {user_config_file}")
 
     if not s.force_cpu:
-        s.tensorflow_device, s.pytorch_device = check_gpu_support()
+        s.pytorch_device = check_gpu_support()
     return s
 
 

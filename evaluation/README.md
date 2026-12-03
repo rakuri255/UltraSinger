@@ -38,14 +38,16 @@ transposed inputs
 
 ## Running the evaluation
 
-- Copy the `example.local.py` file in the `evaluation/input/config` directory and name it `local.py`. This file is used to configure the evaluation tool.
-- Add songs to the `evaluation/input/songs` directory. You can use the songs from https://github.com/UltraStar-Deluxe/songs.
-- Simply run `py UltraSingerEvaluation.py` after following the "How to use this source code/Run" instructions in the root README.md.
-- The evaluation tool will create a directory in the `evaluation/output` directory with the current date and time as the name. The output of the evaluation will be stored in this directory.
+- Copy `evaluation/input/config/example.local.py` to `evaluation/input/config/local.py` and edit the settings there.
+- Add each reference song to its own folder under `evaluation/input/songs`. Include its UltraStar `.txt` file and the audio file referenced by that file.
+- From the repository root, run `.\.venv\Scripts\python.exe src\UltraSingerEvaluation.py`.
+- Results are written to a timestamped folder under `evaluation/output`. Reusable processing cache is stored in each input song folder.
+
+The evaluator compares pitch accuracy. With the current `main` behavior, UltraStar `.txt` inputs are re-pitched from their existing lyrics and timing; this does not evaluate automatic transcription accuracy.
 
 ### Comparing runs
 
-- To compare the results of all runs in the `evaluation/output` folder, run `py UltraSingerMetaEvaluation.py`. This will output each run's measurements to the console.
+- To compare saved runs, run `.\.venv\Scripts\python.exe src\UltraSingerMetaEvaluation.py` from the repository root. This prints the measurements to the console.
 
 ## Directory structure
 
@@ -65,7 +67,7 @@ evaluation
 │       │   │   song.txt # known good input UltraStar txt file. UltraSingerEvaluation compares this to the output of UltraSinger
 │       │   │
 │       │   └───cache # this cache will be reused for subsequent evaluation runs
-│       │       │   crepe_False_full_10_cuda.json # the cached file's name contains the configuration used to generate it
+│       │       │   swiftf0_True.json # the cached file's name contains the configuration used to generate it
 │       │       │   Jonathan Coulton - A Talk with George.wav
 │       │       │   Jonathan Coulton - A Talk with George_denoised.wav
 │       │       │   Jonathan Coulton - A Talk with George_mono.wav

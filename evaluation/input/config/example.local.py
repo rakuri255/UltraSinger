@@ -14,7 +14,7 @@ def init_settings() -> Settings:
     settings.calculate_score = True
     settings.create_karaoke = False
     settings.keep_cache = True
-    settings.ignore_audio = False
+    settings.ignore_audio = True
     # settings.whisper_batch_size = 12
     # settings.whisper_compute_type = "int8"
     # settings.test_songs_input_folder = "C:/Users/Benedikt/git/songs/Creative Commons"
