@@ -54,6 +54,16 @@ packages = ["src"]
 [tool.isort]
 profile = "black"
 
+[tool.pylint.main]
+errors-only = true
+
+[tool.pylint.typecheck]
+generated-members = [
+    ".*\\.(to_json|from_json)$",
+    ".*chunk_file\\.(setparams|writeframes)$",
+]
+ignored-modules = ["speech_recognition"]
+
 [tool.pytest.ini_options]
 pythonpath = [
   "src",
