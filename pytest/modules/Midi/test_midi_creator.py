@@ -3,6 +3,7 @@ import unittest
 from UltraSinger import merge_syllable_segments
 from modules.Midi.MidiSegment import MidiSegment
 from modules.Midi.midi_creator import (
+    apply_extracted_midi_notes,
     create_midi_instrument,
     create_midi_note_from_pitched_data,
     create_midi_notes_from_pitched_data,
@@ -58,6 +59,21 @@ class GetMostConfidentNoteTest(unittest.TestCase):
 
 
 class CreateMidiNotesTest(unittest.TestCase):
+    def test_extracted_notes_are_mapped_to_transcript_segments(self):
+        transcript_segments = [
+            MidiSegment("C4", 1.0, 1.5, "la "),
+            MidiSegment("D4", 1.5, 2.0, "la "),
+        ]
+        extracted_segments = [
+            MidiSegment("E4", 1.1, 1.45, ""),
+            MidiSegment("F4", 1.5, 1.9, ""),
+        ]
+
+        result = apply_extracted_midi_notes(transcript_segments, extracted_segments)
+
+        self.assertEqual(["E4", "F4"], [segment.note for segment in result])
+        self.assertEqual(["la ", "la "], [segment.word for segment in result])
+
     def test_segment_without_usable_frames_keeps_previous_note(self):
         times = [i * 0.1 for i in range(20)]
         # first segment: confident E4, second segment: only zero confidence harmonics

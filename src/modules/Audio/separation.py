@@ -1,5 +1,6 @@
 """Separate vocals from audio"""
 import os
+import hashlib
 from enum import Enum
 
 import demucs.separate
@@ -47,18 +48,82 @@ def separate_vocal_from_audio(cache_folder_path: str,
                               create_karaoke: bool,
                               pytorch_device: str,
                               model: DemucsModel,
-                              skip_cache: bool = False) -> str:
-    """Separate vocal from audio"""
-    demucs_output_folder = os.path.splitext(os.path.basename(audio_output_file_path))[0]
-    audio_separation_path = os.path.join(cache_folder_path, "separated", model.value, demucs_output_folder)
+                              skip_cache: bool = False,
+                              separator_name: str = "bs_roformer",
+                              bs_roformer_model: str = None,
+                              dereverb_engine: str = "none") -> str:
+    """Separate vocal from audio using selected separator strategy (BS-Roformer, Mel-Band Roformer, HTDemucs, SCNet, Demucs) with optional de-reverb post-processing."""
+    from modules.Audio.Separators import SeparatorFactory, apply_dereverb_filter
+
+    strategy_name = (separator_name or "bs_roformer").lower()
+    strategy_key = strategy_name.replace("-", "_")
+    if strategy_key in ("bs_roformer", "roformer", "mel_roformer", "mel_band_roformer"):
+        model_str = bs_roformer_model
+    elif strategy_key in ("htdemucs_ft", "htdemucs_6s"):
+        model_str = strategy_key
+    elif strategy_key == "scnet":
+        model_str = "SCNet-Large"
+    elif strategy_key in ("kim_vocal", "kim_vocal_2"):
+        model_str = "Kim_Vocal_2.onnx"
+    else:
+        model_str = model.value if hasattr(model, "value") else str(model)
+    dereverb_key = (dereverb_engine or "none").lower()
+
+    song_stem = os.path.splitext(os.path.basename(audio_output_file_path))[0]
+    subfolder = strategy_key
+    try:
+        input_stat = os.stat(audio_output_file_path)
+        input_state = f"{input_stat.st_size}:{input_stat.st_mtime_ns}"
+    except OSError:
+        input_state = os.path.abspath(audio_output_file_path)
+    cache_config = "|".join((
+        strategy_key,
+        str(model_str),
+        dereverb_key,
+        os.path.abspath(audio_output_file_path),
+        input_state,
+    ))
+    cache_signature = hashlib.sha256(cache_config.encode("utf-8")).hexdigest()[:16]
+    subfolder = f"{subfolder}_{cache_signature}"
+    audio_separation_path = os.path.join(cache_folder_path, "separated", subfolder, song_stem)
 
     vocals_path = os.path.join(audio_separation_path, "vocals.wav")
     instrumental_path = os.path.join(audio_separation_path, "no_vocals.wav")
+
     if use_separated_vocal or create_karaoke:
         cache_available = check_file_exists(vocals_path) and check_file_exists(instrumental_path)
         if skip_cache or not cache_available:
-            separate_audio(audio_output_file_path, cache_folder_path, model, pytorch_device)
+            separator = SeparatorFactory.get_separator(strategy_name)
+            v_path, i_path = separator.separate(
+                input_audio_path=audio_output_file_path,
+                cache_dir=os.path.join(cache_folder_path, "separator_models", cache_signature),
+                device=pytorch_device,
+                model_name=model_str,
+                skip_cache=skip_cache,
+            )
+
+            # Ensure vocals.wav and no_vocals.wav are in audio_separation_path
+            if v_path != vocals_path and os.path.isfile(v_path):
+                import shutil
+                os.makedirs(audio_separation_path, exist_ok=True)
+                shutil.copy2(v_path, vocals_path)
+            if i_path != instrumental_path and os.path.isfile(i_path):
+                import shutil
+                os.makedirs(audio_separation_path, exist_ok=True)
+                shutil.copy2(i_path, instrumental_path)
+
+            # Apply surgical De-Reverb / De-Echo filter if requested
+            if dereverb_key not in ("none", "false", "0", ""):
+                apply_dereverb_filter(
+                    input_vocal_path=vocals_path,
+                    output_vocal_path=vocals_path,
+                    dereverb_engine=dereverb_engine,
+                    device=pytorch_device,
+                )
         else:
-            print(f"{ULTRASINGER_HEAD} {green_highlighted('cache')} reusing cached separated vocals")
+            print(
+                f"{ULTRASINGER_HEAD} {green_highlighted('cache')} "
+                f"reusing cached separated vocals ({strategy_key}, {model_str}, dereverb={dereverb_key})"
+            )
 
     return audio_separation_path

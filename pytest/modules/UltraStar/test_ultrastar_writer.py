@@ -160,8 +160,10 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         if version.parse(ver) >= version.parse("1.0.0"):
             expected_calls.append(f"#{UltrastarTxtTag.VERSION.value}:{default_ultrastar_class.version}\n")
         expected_calls += [
+            f"#{UltrastarTxtTag.ENCODING.value}:UTF8\n",
             f"#{UltrastarTxtTag.ARTIST.value}:{default_ultrastar_class.artist}\n",
             f"#{UltrastarTxtTag.TITLE.value}:{default_ultrastar_class.title}\n",
+            f"#{UltrastarTxtTag.GENRE.value}:Pop\n",
             f"#{UltrastarTxtTag.MP3.value}:{default_ultrastar_class.mp3}\n"
         ]
         if version.parse(ver) >= version.parse("1.1.0"):
@@ -176,6 +178,7 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         expected_calls += [
             f"#{UltrastarTxtTag.BPM.value}:390.0\n",
             f"#{UltrastarTxtTag.GAP.value}:500\n",
+            f"#{UltrastarTxtTag.RESOLUTION.value}:4\n",
             f"#{UltrastarTxtTag.CREATOR.value}:{default_ultrastar_class.creator}\n",
             f"#{UltrastarTxtTag.COMMENT.value}:{default_ultrastar_class.comment}\n",
             ": 0 52 1 UltraSinger \n",
@@ -191,11 +194,12 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         expected_calls = []
         if version.parse(ver) >= version.parse("1.0.0"):
             expected_calls.append(f"#{UltrastarTxtTag.VERSION.value}:{default_ultrastar_class.version}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.ENCODING.value}:UTF8\n")
         expected_calls.append(f"#{UltrastarTxtTag.ARTIST.value}:{default_ultrastar_class.artist}\n")
         expected_calls.append(f"#{UltrastarTxtTag.TITLE.value}:{default_ultrastar_class.title}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.GENRE.value}:{default_ultrastar_class.genre}\n")
         expected_calls.append(f"#{UltrastarTxtTag.YEAR.value}:{default_ultrastar_class.year}\n")
         expected_calls.append(f"#{UltrastarTxtTag.LANGUAGE.value}:German\n")
-        expected_calls.append(f"#{UltrastarTxtTag.GENRE.value}:{default_ultrastar_class.genre}\n")
         expected_calls.append(f"#{UltrastarTxtTag.COVER.value}:{default_ultrastar_class.cover}\n")
         expected_calls.append(f"#{UltrastarTxtTag.MP3.value}:{default_ultrastar_class.mp3}\n")
         if version.parse(ver) >= version.parse("1.1.0"):
@@ -207,6 +211,7 @@ class TestCreateUltrastarTxt(unittest.TestCase):
             expected_calls.append(f"#{UltrastarTxtTag.VIDEOURL.value}:{default_ultrastar_class.videoUrl}\n")
         expected_calls.append(f"#{UltrastarTxtTag.BPM.value}:390.0\n")
         expected_calls.append(f"#{UltrastarTxtTag.GAP.value}:500\n")
+        expected_calls.append(f"#{UltrastarTxtTag.RESOLUTION.value}:4\n")
         if version.parse(ver) >= version.parse("1.1.0"):
             expected_calls.append(f"#{UltrastarTxtTag.TAGS.value}:{default_ultrastar_class.tags}\n")
         expected_calls.append(f"#{UltrastarTxtTag.CREATOR.value}:{default_ultrastar_class.creator}\n")
@@ -499,6 +504,9 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         self.assertEqual(format_separated_string('rock/pop/rock-pop,'), 'Rock, Pop, Rock-Pop')
         self.assertEqual(format_separated_string('rock,pop/rock-pop;80s,'), 'Rock, Pop, Rock-Pop, 80s')
         self.assertEqual(format_separated_string('rock, pop, rock-pop, '), 'Rock, Pop, Rock-Pop')
+        self.assertEqual(format_separated_string('Merengue/House/Hip Hop'), 'Merengue, House, Hip Hop')
+        self.assertEqual(format_separated_string('r&b/edm/hip-hop'), 'R&B, EDM, Hip-Hop')
+        self.assertEqual(format_separated_string('k-pop, lo-fi; synthwave'), 'K-Pop, Lo-Fi, Synthwave')
 
 
 if __name__ == "__main__":

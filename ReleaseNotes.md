@@ -21,7 +21,7 @@ Date: 2026.12.02
   - Add quantization by key and reduce impossible pitch outliers in generated notes
   - Add an option to bypass vocal separation, with a safety check
   - Support shared, input-specific caches and invalidate them when the source audio changes
-  - Use SwiftF0 instead of CREPE for pitch detection
+  - Switch pitch detection to SwiftF0
   - Fix shifted pitches in re-pitch mode
   - Fix BPM detection and force Whisper to use the CPU when required
   - Fix crashes when score calculation is disabled
