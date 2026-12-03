@@ -64,6 +64,7 @@ This will help me a lot to keep this project alive and improve it.
       - [Considerations for Windows users](#considerations-for-windows-users)
       - [Crashes due to low VRAM](#crashes-due-to-low-vram)
     - [📦 Containerized](#containerized-docker-or-podman)
+  - [Evaluation](#evaluation)
 
 ## 💻 How to use this source code
 
@@ -302,3 +303,9 @@ You can also force CPU usage with the extra option `--force_cpu`.
 ### 📦 Containerized (Docker or Podman)
 
 See [container/README.md](container/README.md)
+
+## Evaluation
+
+The evaluation workflow is an optional developer tool for measuring pitch accuracy against
+reference UltraStar songs. See the [evaluation guide](evaluation/README.md) for setup,
+commands, and report interpretation.
