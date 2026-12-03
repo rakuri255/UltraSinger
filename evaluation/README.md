@@ -43,7 +43,25 @@ transposed inputs
 
 ## Running the evaluation
 
-You need the project environment and FFmpeg set up as described in the root README. Each input song must be in its own folder under `evaluation/input/songs`, with an UltraStar `.txt` file and the audio file referenced by that file. Copy `evaluation/input/config/example.local.py` to `evaluation/input/config/local.py` and customize the settings if needed.
+You need the project environment and FFmpeg set up as described in the root README. Copy `evaluation/input/config/example.local.py` to `evaluation/input/config/local.py` and customize the settings if needed.
+
+By default, songs are read from `evaluation/input/songs`. To use another location, set `settings.test_songs_input_folder` in `local.py` to the **parent folder** containing your song folders, for example:
+
+```python
+settings.test_songs_input_folder = r"D:\UltraStar\SongsForEvaluation"
+```
+
+Each song must be in its own subfolder and include its UltraStar `.txt` file and the audio file referenced by that file:
+
+```text
+D:\UltraStar\SongsForEvaluation\
+  Song A\
+    song.txt
+    audio.mp3
+  Song B\
+    song.txt
+    audio.mp3
+```
 
 From the repository root, start the actual evaluation:
 

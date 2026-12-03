@@ -1,14 +1,15 @@
 # programmatically customize settings for evaluation runs
 
-import os
-
 from Settings import Settings
 
 
 def init_settings() -> Settings:
     settings = Settings()
     settings.language = "en"
-    # settings.pitch_loudness_threshold = 10000
+    # Optional: set this to a parent folder containing one subfolder per song.
+    # None uses evaluation/input/songs.
+    settings.test_songs_input_folder = None
+    # settings.test_songs_input_folder = r"D:\UltraStar\SongsForEvaluation"
     settings.create_midi = False
     settings.create_plot = False
     settings.calculate_score = True
@@ -23,17 +24,6 @@ def init_settings() -> Settings:
     # settings.skip_cache_transcription = True
     # settings.skip_cache_pitch_detection = True
 
-
-    dedicated_test_folder = ""
-    # dedicated_test_folder = "C:/My/Dedicated/Test/songs"
-    dedicated_test_songs_exist = False
-    if os.path.isdir(dedicated_test_folder):
-        for item in os.listdir(dedicated_test_folder):
-            if os.path.isdir(os.path.join(dedicated_test_folder, item)):
-                dedicated_test_songs_exist = True
-
-    if dedicated_test_songs_exist:
-        settings.test_songs_input_folder = dedicated_test_folder
 
     return settings
 
