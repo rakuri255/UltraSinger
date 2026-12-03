@@ -1,15 +1,69 @@
 """Tests for the ultrastar_writer.py module."""
 
+from contextlib import redirect_stdout
+from io import StringIO
 import unittest
 
 from packaging import version
 from unittest.mock import patch, mock_open
-from src.modules.Ultrastar.ultrastar_writer import create_ultrastar_txt, deviation, format_separated_string
+from src.modules.Ultrastar.coverter.ultrastar_midi_converter import convert_midi_notes_to_ultrastar_notes
+from src.modules.Ultrastar.ultrastar_writer import (
+    create_repitched_txt_from_ultrastar_data,
+    create_ultrastar_txt,
+    deviation,
+    format_separated_string,
+)
 from src.modules.Midi.MidiSegment import MidiSegment
 from src.modules.Ultrastar.ultrastar_txt import UltrastarTxtValue, UltrastarTxtTag
 
 
 class TestCreateUltrastarTxt(unittest.TestCase):
+    @patch("builtins.open", new_callable=mock_open)
+    def test_degenerate_segment_is_omitted_from_txt_output(self, mocked_open):
+        segments = [
+            MidiSegment(note="", start=0.5, end=0.5, word="lyric"),
+            MidiSegment(note="C4", start=1.0, end=2.0, word="valid"),
+        ]
+
+        output = StringIO()
+        with redirect_stdout(output):
+            create_ultrastar_txt(segments, "output.txt", UltrastarTxtValue(), 120)
+
+        written = "".join(
+            call.args[0] for call in mocked_open.return_value.__enter__.return_value.write.call_args_list
+        )
+        self.assertIn("WARNING: skipping invalid UltraStar segment", output.getvalue())
+        self.assertNotIn("lyric", written)
+        self.assertIn("valid", written)
+        self.assertIn("#GAP:1000\n", written)
+
+    def test_repitched_txt_conversion_accepts_degenerate_segment(self):
+        segments = [
+            MidiSegment(note="", start=0.5, end=0.5, word="lyric"),
+            MidiSegment(note="C4", start=1.0, end=1.0, word="also invalid"),
+        ]
+
+        note_numbers = convert_midi_notes_to_ultrastar_notes(segments)
+
+        self.assertEqual([None, None], note_numbers)
+
+    @patch(
+        "builtins.open",
+        new_callable=mock_open,
+        read_data=": 0 1 0 first\n: 1 0 0\n: 2 1 0 last\nE",
+    )
+    def test_repitched_txt_handles_missing_lyric_without_shifting_later_notes(self, mocked_open):
+        output = StringIO()
+        with redirect_stdout(output):
+            create_repitched_txt_from_ultrastar_data("input.txt", [12, None, 15], "output.txt")
+
+        written = "".join(
+            call.args[0] for call in mocked_open.return_value.__enter__.return_value.write.call_args_list
+        )
+        self.assertIn("WARNING: skipping repitched UltraStar note", output.getvalue())
+        self.assertIn("word=''", output.getvalue())
+        self.assertEqual(": 0 1 12 first\n: 2 1 15 last\nE", written)
+
     def test_create_ultrastar_txt_from_automation_default_values(self):
         # Arrange
         bpm, midi_segments, ultrastar_file_output = self.arrange()
@@ -31,6 +85,11 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         self.act_and_assert(bpm, class_under_test, expected_calls, midi_segments,
                             ultrastar_file_output)
 
+        class_under_test.version = "1.2.0"
+        expected_calls = self.default_values(class_under_test, class_under_test.version)
+        self.act_and_assert(bpm, class_under_test, expected_calls, midi_segments,
+                            ultrastar_file_output)
+
     def test_create_ultrastar_txt_from_automation_full_values(self):
         # Arrange
         bpm, midi_segments, ultrastar_file_output = self.arrange()
@@ -44,6 +103,7 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         class_under_test.tags = "pop, rock"
         class_under_test.cover = "cover [CO].jpg"
         class_under_test.video = "video.mp4"
+        class_under_test.videoUrl = "https://xyz.com/video"
         class_under_test.mp3 = "music.mp3"
         class_under_test.audio = "music.mp3"
         class_under_test.vocals = "vocals.mp3"
@@ -62,6 +122,11 @@ class TestCreateUltrastarTxt(unittest.TestCase):
                             ultrastar_file_output)
 
         class_under_test.version = "1.1.0"
+        expected_calls = self.full_values(class_under_test, class_under_test.version)
+        self.act_and_assert(bpm, class_under_test, expected_calls, midi_segments,
+                            ultrastar_file_output)
+
+        class_under_test.version = "1.2.0"
         expected_calls = self.full_values(class_under_test, class_under_test.version)
         self.act_and_assert(bpm, class_under_test, expected_calls, midi_segments,
                             ultrastar_file_output)
@@ -93,23 +158,26 @@ class TestCreateUltrastarTxt(unittest.TestCase):
     def default_values(default_ultrastar_class, ver):
         expected_calls = []
         if version.parse(ver) >= version.parse("1.0.0"):
-            expected_calls.append(f"#{UltrastarTxtTag.VERSION}:{default_ultrastar_class.version}\n")
+            expected_calls.append(f"#{UltrastarTxtTag.VERSION.value}:{default_ultrastar_class.version}\n")
         expected_calls += [
-            f"#{UltrastarTxtTag.ARTIST}:{default_ultrastar_class.artist}\n",
-            f"#{UltrastarTxtTag.TITLE}:{default_ultrastar_class.title}\n",
-            f"#{UltrastarTxtTag.MP3}:{default_ultrastar_class.mp3}\n"
+            f"#{UltrastarTxtTag.ARTIST.value}:{default_ultrastar_class.artist}\n",
+            f"#{UltrastarTxtTag.TITLE.value}:{default_ultrastar_class.title}\n",
+            f"#{UltrastarTxtTag.MP3.value}:{default_ultrastar_class.mp3}\n"
         ]
         if version.parse(ver) >= version.parse("1.1.0"):
-            expected_calls += [f"#{UltrastarTxtTag.AUDIO}:{default_ultrastar_class.audio}\n"]
+            expected_calls += [f"#{UltrastarTxtTag.AUDIO.value}:{default_ultrastar_class.audio}\n"]
         if default_ultrastar_class.video is not None:
             expected_calls += [
-                f"#{UltrastarTxtTag.VIDEO}:{default_ultrastar_class.video}\n"
+                f"#{UltrastarTxtTag.VIDEO.value}:{default_ultrastar_class.video}\n"
             ]
+        if version.parse(ver) >= version.parse("1.2.0"):
+            if default_ultrastar_class.videoUrl is not None:
+                expected_calls += [f"#{UltrastarTxtTag.VIDEOURL.value}:{default_ultrastar_class.videoUrl}\n"]
         expected_calls += [
-            f"#{UltrastarTxtTag.BPM}:390.0\n",
-            f"#{UltrastarTxtTag.GAP}:500\n",
-            f"#{UltrastarTxtTag.CREATOR}:{default_ultrastar_class.creator}\n",
-            f"#{UltrastarTxtTag.COMMENT}:{default_ultrastar_class.comment}\n",
+            f"#{UltrastarTxtTag.BPM.value}:390.0\n",
+            f"#{UltrastarTxtTag.GAP.value}:500\n",
+            f"#{UltrastarTxtTag.CREATOR.value}:{default_ultrastar_class.creator}\n",
+            f"#{UltrastarTxtTag.COMMENT.value}:{default_ultrastar_class.comment}\n",
             ": 0 52 1 UltraSinger \n",
             ": 65 39 2 is \n",
             ": 130 52 3 cool! \n",
@@ -122,24 +190,27 @@ class TestCreateUltrastarTxt(unittest.TestCase):
     def full_values(default_ultrastar_class, ver):
         expected_calls = []
         if version.parse(ver) >= version.parse("1.0.0"):
-            expected_calls.append(f"#{UltrastarTxtTag.VERSION}:{default_ultrastar_class.version}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.ARTIST}:{default_ultrastar_class.artist}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.TITLE}:{default_ultrastar_class.title}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.YEAR}:{default_ultrastar_class.year}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.LANGUAGE}:German\n")
-        expected_calls.append(f"#{UltrastarTxtTag.GENRE}:{default_ultrastar_class.genre}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.COVER}:{default_ultrastar_class.cover}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.MP3}:{default_ultrastar_class.mp3}\n")
+            expected_calls.append(f"#{UltrastarTxtTag.VERSION.value}:{default_ultrastar_class.version}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.ARTIST.value}:{default_ultrastar_class.artist}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.TITLE.value}:{default_ultrastar_class.title}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.YEAR.value}:{default_ultrastar_class.year}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.LANGUAGE.value}:German\n")
+        expected_calls.append(f"#{UltrastarTxtTag.GENRE.value}:{default_ultrastar_class.genre}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.COVER.value}:{default_ultrastar_class.cover}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.MP3.value}:{default_ultrastar_class.mp3}\n")
         if version.parse(ver) >= version.parse("1.1.0"):
-            expected_calls.append(f"#{UltrastarTxtTag.AUDIO}:{default_ultrastar_class.audio}\n")
-            expected_calls.append(f"#{UltrastarTxtTag.VOCALS}:{default_ultrastar_class.vocals}\n")
-            expected_calls.append(f"#{UltrastarTxtTag.INSTRUMENTAL}:{default_ultrastar_class.instrumental}\n")
-            expected_calls.append(f"#{UltrastarTxtTag.TAGS}:{default_ultrastar_class.tags}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.VIDEO}:{default_ultrastar_class.video}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.BPM}:390.0\n")
-        expected_calls.append(f"#{UltrastarTxtTag.GAP}:500\n")
-        expected_calls.append(f"#{UltrastarTxtTag.CREATOR}:{default_ultrastar_class.creator}\n")
-        expected_calls.append(f"#{UltrastarTxtTag.COMMENT}:{default_ultrastar_class.comment}\n")
+            expected_calls.append(f"#{UltrastarTxtTag.AUDIO.value}:{default_ultrastar_class.audio}\n")
+            expected_calls.append(f"#{UltrastarTxtTag.VOCALS.value}:{default_ultrastar_class.vocals}\n")
+            expected_calls.append(f"#{UltrastarTxtTag.INSTRUMENTAL.value}:{default_ultrastar_class.instrumental}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.VIDEO.value}:{default_ultrastar_class.video}\n")
+        if version.parse(ver) >= version.parse("1.2.0"):
+            expected_calls.append(f"#{UltrastarTxtTag.VIDEOURL.value}:{default_ultrastar_class.videoUrl}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.BPM.value}:390.0\n")
+        expected_calls.append(f"#{UltrastarTxtTag.GAP.value}:500\n")
+        if version.parse(ver) >= version.parse("1.1.0"):
+            expected_calls.append(f"#{UltrastarTxtTag.TAGS.value}:{default_ultrastar_class.tags}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.CREATOR.value}:{default_ultrastar_class.creator}\n")
+        expected_calls.append(f"#{UltrastarTxtTag.COMMENT.value}:{default_ultrastar_class.comment}\n")
         expected_calls.append(": 0 52 1 UltraSinger \n")
         expected_calls.append(": 65 39 2 is \n")
         expected_calls.append(": 130 52 3 cool! \n")

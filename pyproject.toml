@@ -1,21 +1,69 @@
 [build-system]
-requires = ["setuptools", "setuptools-scm"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling", "setuptools", "wheel", "setuptools_scm"]
+build-backend = "hatchling.build"
 
 [project]
-requires-python = "3.10"
 name = "UltraSinger"
-dynamic = ["dependencies", "optional-dependencies"]
-
-[tool.setuptools.dynamic]
-dependencies = { file = ["requirements.in"] }
-optional-dependencies.test = { file = ["requirements-test.txt"] }
+version = "0.0.13"
+description = "A tool to create UltraStar karaoke files from audio files"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "setuptools",
+    "scipy",
+    "whisperx",
+    "num2words",
+    "inputimeout",
+    "langcodes",
+    "language_data",
+    "packaging",
+    "librosa",
+    "swift-f0",
+    "pydub",
+    "demucs",
+    "ffmpeg-python",
+    "matplotlib",
+    "musicbrainzngs",
+    "python-Levenshtein",
+    "pretty-midi",
+    "unidecode",
+    "pyhyphen",
+    "tqdm",
+    "yt-dlp[default]",
+    "deno",
+    "music21",
+    "dataclasses",
+    "dataclasses-json",
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "torchvision==0.23.0",
+    "chardet<6.0.0",
+]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+windows = []
+linux = []
+macos = []
+dev = ["pytest", "isort", "black", "pylint"]
+
+[dependency-groups]
+dev = ["pytest", "isort", "black", "pylint"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
 
 [tool.isort]
 profile = "black"
+
+[tool.pylint.main]
+errors-only = true
+
+[tool.pylint.typecheck]
+generated-members = [
+    ".*\\.(to_json|from_json)$",
+    ".*chunk_file\\.(setparams|writeframes)$",
+]
+ignored-modules = ["speech_recognition"]
+
 [tool.pytest.ini_options]
 pythonpath = [
   "src",

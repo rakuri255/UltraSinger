@@ -1,10 +1,58 @@
+# Version: 0.0.13
+Date: 2026.12.02
+- Changes:
+  - Fix the Whisper model selection
+  - Improve Whisper language detection with confidence scores and by checking sung sections instead of only the first 30 seconds
+  - Improve command-line arguments so boolean options do not require explicit `true` or `false` values
+  - Add interactive mode
+  - Add a Google Colab notebook
+  - Allow users to specify a custom FFmpeg path
+  - Show the GPU name and VRAM
+  - Improve MusicBrainz search and download cover images and their URLs
+  - Fix the MusicBrainz client and retry requests after network failures
+  - Use embedded file tags (such as ID3) for song metadata
+  - Avoid treating audio files with embedded cover art as videos
+  - Fix TXT input handling
+  - Prevent line breaks before the final 'E' marker in UltraStar TXT files
+  - Download YouTube audio or video only once
+  - Support video files as input
+  - Handle YouTube JavaScript challenges with Deno
+  - Improve scale detection and make musical key detection more stable
+  - Add quantization by key and reduce impossible pitch outliers in generated notes
+  - Add an option to bypass vocal separation, with a safety check
+  - Support shared, input-specific caches and invalidate them when the source audio changes
+  - Use SwiftF0 instead of CREPE for pitch detection
+  - Fix shifted pitches in re-pitch mode
+  - Fix BPM detection and force Whisper to use the CPU when required
+  - Fix crashes when score calculation is disabled
+  - Handle zero- or negative-length MIDI segments without aborting
+  - Fix timing drift in the UltraStar writer
+  - Prevent silence splitting from breaking words apart
+  - Add Docker container image publishing and fix the publishing workflow
+  - Add support for running on macOS and fix building there
+  - Fix installer compatibility with uv and SwiftF0, including installation paths containing spaces and macOS Python version checks
+  - Fix installation issues caused by WhisperX
+  - Update the uv lockfile and fix pyproject.toml syntax and implicit dependency mismatches
+  - Upgrade librosa and switch from pyhyphen-reloaded to pyhyphen
+  - Upgrade to Python 3.12
+
+
 # Version: 0.0.12
-Date: 2024.07.13
+Date: 2024.12.19
 - Changes:
   - Reduce Memory usage by clearing cache in whisper
-  - Added lyrics to midi file
-  - Some bug fixes and improved error handling and logs
+  - Add lyrics to midi file
+  - Split word by note changes
+  - Upgrade UltraStar Format to Version 1.2.0 (Use of VIDEOURL)
+  - Use yt with cookies
+  - Some docker container improvements
+  - Fix keep-cache option
+  - Fix numbers in lyrics and transcribtion
+  - Fix model path option
+  - Fix error in PDF sheet generation
   - Fix hypen language download
+  - Fix install scripts
+  - Some bug fixes and improved error handling and logs
 
 # Version: 0.0.11
 Date: 2024.07.06

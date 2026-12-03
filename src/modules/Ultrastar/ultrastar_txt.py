@@ -33,7 +33,10 @@ class UltrastarTxtTag(str, Enum):
     AUDIO = 'AUDIO'  # Its instead of MP3. Just renamed
     VOCALS = 'VOCALS'  # Vocals only audio
     INSTRUMENTAL = 'INSTRUMENTAL'  # Instrumental only audio
-    TAGS = 'TAGS'  # Tags for the song. Can be used for filtering
+    TAGS = 'TAGS'  # Tags for the song. Can be used for filtering. Separation with ","
+
+    # 1.2.0
+    VIDEOURL = 'VIDEOURL'  # URL to the video file
 
     # Unused 0.2.0
     EDITION = 'EDITION'  # Multi-language support since v1.1.0
@@ -59,11 +62,18 @@ class UltrastarTxtTag(str, Enum):
     AUDIOURL = 'AUDIOURL'  # URL to the audio file
     COVERURL = 'COVERURL'  # URL to the cover file
     BACKGROUNDURL = 'BACKGROUNDURL'  # URL to the background file
-    VIDEOURL = 'VIDEOURL'  # URL to the video file
 
     # (Unused) New in (unreleased) 2.0.0
     MEDLEYSTART = 'MEDLEYSTART'  # Rename of MEDLEYSTARTBEAT
     MEDLEYEND = 'MEDLEYEND'  # Renmame of MEDLEYENDBEAT
+    # These will forced to be in ms only. This will be an braking change from 1.1.0:
+    # GAP: 4500
+    # VIDEOGAP: 1200
+    # START: 21100
+    # END: 223250
+    # MEDLEYSTART: 67050
+    # MEDLEYEND: 960020
+    # PREVIEWSTART: 45200
 
 
 class UltrastarTxtNoteTypeTag(str, Enum):
@@ -105,7 +115,7 @@ class UltrastarNoteLine:
 class UltrastarTxtValue:
     """Vaules for Ultrastar TXT files."""
 
-    version = "1.0.0"
+    version = "1.1.0"
     artist = ""
     title = ""
     year = None
@@ -113,11 +123,13 @@ class UltrastarTxtValue:
     mp3 = ""
     audio = ""
     video = None
+    videoUrl = None
     videoGap = None
     gap = "0"
     bpm = ""
     language = None
     cover = None
+    coverUrl = None
     background = None
     vocals = None
     instrumental = None

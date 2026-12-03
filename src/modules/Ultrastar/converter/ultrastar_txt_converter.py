@@ -66,11 +66,24 @@ def create_ultrastar_txt_from_automation(
 
     ultrastar_txt = UltrastarTxtValue()
     ultrastar_txt.version = format_version.value
-    ultrastar_txt.mp3 = basename + ".mp3"
-    ultrastar_txt.audio = basename + ".mp3"
-    ultrastar_txt.vocals = basename + " [Vocals].mp3"
-    ultrastar_txt.instrumental = basename + " [Instrumental].mp3"
-    ultrastar_txt.video = basename + ".mp4"
+    if media_info.audio_extension is None:
+        raise Exception("Missing Audio extension. It is required to create Ultrastar txt")
+    ultrastar_txt.mp3 = basename + "." + media_info.audio_extension
+    ultrastar_txt.audio = basename + "." + media_info.audio_extension
+    vocals_audio = basename + " [Vocals]." + media_info.audio_extension
+    instrumental_audio = basename + " [Instrumental]." + media_info.audio_extension
+    ultrastar_txt.vocals = (
+        vocals_audio
+        if os_helper.check_file_exists(os.path.join(song_folder_output_path, vocals_audio))
+        else None
+    )
+    ultrastar_txt.instrumental = (
+        instrumental_audio
+        if os_helper.check_file_exists(os.path.join(song_folder_output_path, instrumental_audio))
+        else None
+    )
+    if media_info.video_extension is not None:
+        ultrastar_txt.video = basename + "." + media_info.video_extension
     ultrastar_txt.language = media_info.language
     cover = basename + " [CO].jpg"
     ultrastar_txt.cover = (
@@ -86,6 +99,13 @@ def create_ultrastar_txt_from_automation(
         ultrastar_txt.year = extract_year(media_info.year)
     if media_info.genre is not None:
         ultrastar_txt.genre = format_separated_string(media_info.genre)
+    if media_info.video_url is not None:
+        ultrastar_txt.videoUrl = media_info.video_url
+    if media_info.cover_url is not None:
+        ultrastar_txt.coverUrl = media_info.cover_url
+    if media_info.music_key is not None:
+        # todo: as list add here?
+        ultrastar_txt.tags = f"key: {media_info.music_key}"
 
     ultrastar_file_output_path = os.path.join(song_folder_output_path, basename + ".txt")
     create_ultrastar_txt(
@@ -97,15 +117,19 @@ def create_ultrastar_txt_from_automation(
     if create_karaoke and version.parse(format_version.value) < version.parse(FormatVersion.V1_1_0.value):
         title = basename + " [Karaoke]"
         ultrastar_txt.title = title
-        ultrastar_txt.mp3 = title + ".mp3"
-        karaoke_output_path = os.path.join(song_folder_output_path, title)
-        karaoke_txt_output_path = karaoke_output_path + ".txt"
-        create_ultrastar_txt(
-            midi_segments,
-            karaoke_txt_output_path,
-            ultrastar_txt,
-            media_info.bpm,
-        )
+        karaoke_audio = title + "." + media_info.audio_extension
+        if os_helper.check_file_exists(os.path.join(song_folder_output_path, karaoke_audio)):
+            ultrastar_txt.mp3 = karaoke_audio
+            karaoke_txt_output_path = os.path.join(song_folder_output_path, title + ".txt")
+            create_ultrastar_txt(
+                midi_segments,
+                karaoke_txt_output_path,
+                ultrastar_txt,
+                media_info.bpm,
+            )
+    if version.parse(format_version.value) < version.parse(FormatVersion.V1_2_0.value):
+        ultrastar_txt.videoUrl = media_info.video_url
+
     return ultrastar_file_output_path
 
 

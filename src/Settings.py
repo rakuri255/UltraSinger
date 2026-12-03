@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 from dataclasses_json import dataclass_json
@@ -11,7 +11,9 @@ from modules.Ultrastar.ultrastar_txt import FormatVersion
 @dataclass_json
 @dataclass
 class Settings:
-    APP_VERSION: str = "0.0.12-dev2"
+    APP_VERSION: str = "0.0.13"
+    CONFIDENCE_THRESHOLD: float = 0.6
+    CONFIDENCE_PROMPT_TIMEOUT: int = 4
 
     create_midi: bool = True
     create_plot: bool = False
@@ -19,44 +21,41 @@ class Settings:
     hyphenation: bool = True
     use_separated_vocal: bool = True
     create_karaoke: bool = True
-    ignore_audio: Optional[bool] = None
-    input_file_is_ultrastar_txt: bool = False # todo: to process_data
+    ignore_audio: bool = False
+    input_file_is_ultrastar_txt: bool = False
     keep_cache: bool = False
+    interactive_mode: bool = False
+    user_ffmpeg_path: str = ""
+    quantize_to_key: bool = True
+    metadata_source: str = "auto"
 
-    # Process data Paths
+    # Process data paths
     input_file_path: str = ""
     output_folder_path: str = ""
-
     language: Optional[str] = None
-    format_version: str = FormatVersion.V1_0_0
+    format_version: FormatVersion = FormatVersion.V1_2_0
 
     # Demucs
-    demucs_model: str = DemucsModel.HTDEMUCS  # htdemucs|htdemucs_ft|htdemucs_6s|hdemucs_mmi|mdx|mdx_extra|mdx_q|mdx_extra_q|SIG
+    demucs_model: DemucsModel = DemucsModel.HTDEMUCS
 
     # Whisper
-    transcriber: str = "whisper"  # whisper
-    whisper_model: str = WhisperModel.LARGE_V2  # Multilingual model tiny|base|small|medium|large-v1|large-v2|large-v3
-    # English-only model tiny.en|base.en|small.en|medium.en
-    whisper_align_model: Optional[str] = None   # Model for other languages from huggingface.co e.g -> "gigant/romanian-wav2vec2"
-    whisper_batch_size: int = 16   # reduce if low on GPU mem
-    whisper_compute_type: Optional[str] = None   # change to "int8" if low on GPU mem (may reduce accuracy)
-
-    # Pitch
-    crepe_model_capacity: str = "full"  # tiny|small|medium|large|full
-    crepe_step_size: int = 10 # in miliseconds
-    pitch_loudness_threshold: int = -60
+    transcriber: str = "whisper"
+    whisper_model: WhisperModel = WhisperModel.LARGE_V2
+    whisper_align_model: Optional[str] = None
+    whisper_batch_size: int = 16
+    whisper_compute_type: Optional[str] = None
+    keep_numbers: bool = False
 
     # Device
-    pytorch_device: str = "cpu"  # cpu|cuda
-    tensorflow_device: str = "cpu"  # cpu|cuda
+    pytorch_device: str = "cpu"
     force_cpu: bool = False
     force_whisper_cpu: bool = False
-    force_crepe_cpu: bool = False
 
-    # MuseScore
+    # MuseScore and yt-dlp
     musescore_path: Optional[str] = None
+    cookiefile: Optional[str] = None
 
-    # UltraSinger Evaluation Configuration
+    # UltraSinger evaluation configuration
     test_songs_input_folder: Optional[str] = None
     cache_override_path: Optional[str] = None
     skip_cache_vocal_separation: bool = False
