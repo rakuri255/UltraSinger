@@ -36,18 +36,30 @@ transposed inputs
 
 
 
+## Which script should I run?
+
+- `UltraSingerEvaluation.py` **runs the actual evaluation**. It processes each reference song and compares the generated pitches with the pitches in the supplied UltraStar file. Run this first.
+- `UltraSingerMetaEvaluation.py` **summarizes previous evaluation runs**. It reads their `run.json` files from `evaluation/output`; it does not process songs or create a new run. Run it after at least one successful evaluation. It prints statistics for each run, but does not calculate a direct run-to-run difference.
+
 ## Running the evaluation
 
-- Copy `evaluation/input/config/example.local.py` to `evaluation/input/config/local.py` and edit the settings there.
-- Add each reference song to its own folder under `evaluation/input/songs`. Include its UltraStar `.txt` file and the audio file referenced by that file.
-- From the repository root, run `.\.venv\Scripts\python.exe src\UltraSingerEvaluation.py`.
-- Results are written to a timestamped folder under `evaluation/output`. Reusable processing cache is stored in each input song folder.
+You need the project environment and FFmpeg set up as described in the root README. Each input song must be in its own folder under `evaluation/input/songs`, with an UltraStar `.txt` file and the audio file referenced by that file. Copy `evaluation/input/config/example.local.py` to `evaluation/input/config/local.py` and customize the settings if needed.
 
-The evaluator compares pitch accuracy. With the current `main` behavior, UltraStar `.txt` inputs are re-pitched from their existing lyrics and timing; this does not evaluate automatic transcription accuracy.
+From the repository root, start the actual evaluation:
 
-### Comparing runs
+```powershell
+.\.venv\Scripts\python.exe src\UltraSingerEvaluation.py
+```
 
-- To compare saved runs, run `.\.venv\Scripts\python.exe src\UltraSingerMetaEvaluation.py` from the repository root. This prints the measurements to the console.
+The first run can take a while. It writes generated song files and a `run.json` to a timestamped folder under `evaluation/output`. Processing cache is stored in each input song folder and reused on later runs.
+
+After at least one successful run, summarize the saved results:
+
+```powershell
+.\.venv\Scripts\python.exe src\UltraSingerMetaEvaluation.py
+```
+
+The evaluator measures pitch accuracy. With the current `main` behavior, UltraStar `.txt` inputs are re-pitched from their existing lyrics and timing; this does not evaluate automatic transcription accuracy.
 
 ## Directory structure
 
