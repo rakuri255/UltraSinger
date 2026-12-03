@@ -6,7 +6,7 @@ import unittest
 
 from packaging import version
 from unittest.mock import patch, mock_open
-from src.modules.Ultrastar.coverter.ultrastar_midi_converter import convert_midi_notes_to_ultrastar_notes
+from src.modules.Ultrastar.converter.ultrastar_midi_converter import convert_midi_notes_to_ultrastar_notes
 from src.modules.Ultrastar.ultrastar_writer import (
     create_repitched_txt_from_ultrastar_data,
     create_ultrastar_txt,
