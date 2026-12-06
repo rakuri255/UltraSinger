@@ -37,6 +37,7 @@ die()  { printf '%sError:%s %s\n' "$C_ERR" "$C_END" "$*" >&2; exit 1; }
 
 # Any failure that is not handled explicitly is still reported, with the
 # line and the command, before the script exits.
+# shellcheck disable=SC2317,SC2329 # invoked via trap
 on_error() {
     local status=$1 line=$2 cmd=$3
     # Inside a subshell or command substitution: let the parent report it.
@@ -48,6 +49,7 @@ on_error() {
 trap 'on_error $? $LINENO "$BASH_COMMAND"' ERR
 
 CLEANUP_FILES=()
+# shellcheck disable=SC2317,SC2329 # invoked via trap
 cleanup() {
     local status=$?
     if [ "${#CLEANUP_FILES[@]}" -gt 0 ]; then
@@ -107,7 +109,9 @@ Environment:
 EOF
 }
 
-need_arg() { [ $# -ge 2 ] && [ -n "$2" ] || die "Option $1 needs a value."; }
+need_arg() {
+    if [ $# -lt 2 ] || [ -z "$2" ]; then die "Option $1 needs a value."; fi
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -193,7 +197,7 @@ MARKER="$BUILD_DIR/.ultrasinger-appimage-build"
 if [ -e "$BUILD_DIR" ]; then
     [ -d "$BUILD_DIR" ] || die "$BUILD_DIR exists and is not a directory."
     if [ ! -e "$MARKER" ] && [ ! -d "$BUILD_DIR/UltraSinger.AppDir" ] \
-        && [ -n "$(ls -A -- "$BUILD_DIR")" ]; then
+        && [ -n "$(find "$BUILD_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]; then
         die "$BUILD_DIR is not empty and was not created by this script; choose another --build-dir."
     fi
 fi
@@ -258,7 +262,8 @@ command -v "${CC%% *}" >/dev/null 2>&1 \
     || die "No C compiler ('$CC') found. Some dependencies are built from source. Install one: \
 Debian/Ubuntu: build-essential; Fedora: gcc; Arch: base-devel; openSUSE: gcc."
 printf 'int main(void) { return 0; }\n' > "$TMPDIR/cc-test.c"
-$CC "$TMPDIR/cc-test.c" -o "$TMPDIR/cc-test" >/dev/null 2>&1 \
+read -r -a CC_CMD <<< "$CC"   # CC may include flags, e.g. "gcc -m64"
+"${CC_CMD[@]}" "$TMPDIR/cc-test.c" -o "$TMPDIR/cc-test" >/dev/null 2>&1 \
     || die "The C compiler '$CC' cannot build a test program; are the C library headers \
 installed? (Debian/Ubuntu: build-essential / libc6-dev)"
 if [ -z "${CXX:-}" ] && command -v c++ >/dev/null 2>&1; then export CXX=c++; fi
@@ -280,7 +285,7 @@ echo "UltraSinger version : $VERSION"
 echo "Variant             : $VARIANT"
 echo "Architecture        : $ARCH"
 echo "Python              : $PY_REQUEST"
-echo "Bundle ffmpeg       : $([ "$BUNDLE_FFMPEG" = 1 ] && echo yes || echo no)"
+if [ "$BUNDLE_FFMPEG" = 1 ]; then echo "Bundle ffmpeg       : yes"; else echo "Bundle ffmpeg       : no"; fi
 echo "Build directory     : $BUILD_DIR"
 echo "Output              : $OUTPUT"
 
@@ -367,8 +372,9 @@ log "Fetching standalone Python $PY_REQUEST"
 PY_SRC_PREFIX="$(find "$UV_PYTHON_INSTALL_DIR" -mindepth 1 -maxdepth 1 -type d \
     -name "cpython-${PY_REQUEST}*-linux-${ARCH}-gnu" ! -name '*+*' 2>/dev/null \
     | sort -V | tail -n1 || true)"
-[ -n "$PY_SRC_PREFIX" ] && [ -x "$PY_SRC_PREFIX/bin/python3" ] \
-    || die "Could not find the standalone Python $PY_REQUEST in $UV_PYTHON_INSTALL_DIR."
+if [ -z "$PY_SRC_PREFIX" ] || [ ! -x "$PY_SRC_PREFIX/bin/python3" ]; then
+    die "Could not find the standalone Python $PY_REQUEST in $UV_PYTHON_INSTALL_DIR."
+fi
 
 cp -a -- "$PY_SRC_PREFIX/." "$APPDIR/usr/python/"
 PY="$APPDIR/usr/python/bin/python3"
@@ -407,7 +413,7 @@ log "Installing $PKG_COUNT locked packages"
     || die "Installing the locked packages failed (see output above)."
 
 if [ "$VARIANT" = "cpu" ]; then
-    log "Installing CPU-only PyTorch ($(echo $TORCH_PINS))"
+    log "Installing CPU-only PyTorch (${TORCH_PINS//$'\n'/ })"
     # shellcheck disable=SC2086 # intentional word splitting of the pins
     "$UV" pip install --python "$PY" --no-deps --compile-bytecode \
         --default-index https://download.pytorch.org/whl/cpu $TORCH_PINS \
@@ -432,13 +438,25 @@ fi
 # directory. Point them at whichever python3 is first on PATH, which AppRun
 # makes the bundled one.
 log "Making console scripts relocatable"
-APPDIR_PY_RE="$(printf '%s' "$APPDIR/usr/python/bin/python" | sed 's/[][\.*^$|/]/\\&/g')"
-{ grep -rlIF -- "$APPDIR" "$APPDIR/usr/python/bin" 2>/dev/null || true; } | while IFS= read -r script; do
-    sed -i \
-        -e "1s|^#!${APPDIR_PY_RE}[0-9.]*\$|#!/usr/bin/env python3|" \
-        -e "s|\"${APPDIR_PY_RE}[0-9.]*\"|python3|g" \
-        "$script"
-done
+"$PY" - "$APPDIR/usr/python/bin" <<'EOF' || die "Making console scripts relocatable failed."
+import os, re, sys
+bindir = sys.argv[1]
+interp = (re.escape(os.path.join(bindir, "python")) + r"[0-9.]*").encode()
+shebang = re.compile(rb"^#!" + interp + rb"\n")  # "#!/abs/path/python3.12"
+quoted = re.compile(rb'"' + interp + rb'"')      # long-path form: exec "/abs/path/python3"
+for name in sorted(os.listdir(bindir)):
+    path = os.path.join(bindir, name)
+    if os.path.islink(path) or not os.path.isfile(path):
+        continue
+    with open(path, "rb") as f:
+        data = f.read()
+    if not data.startswith(b"#!"):
+        continue  # a binary, e.g. deno
+    new = quoted.sub(b"python3", shebang.sub(b"#!/usr/bin/env python3\n", data, count=1))
+    if new != data:
+        with open(path, "wb") as f:
+            f.write(new)
+EOF
 
 # --- ffmpeg ---------------------------------------------------------------
 if [ "$BUNDLE_FFMPEG" = 1 ]; then
@@ -469,8 +487,9 @@ if [ "$BUNDLE_FFMPEG" = 1 ]; then
         || die "Could not unpack $FFMPEG_TARBALL."
     FFMPEG_BIN="$(find "$BUILD_DIR/ffmpeg" -type f -path '*/bin/ffmpeg' -print -quit)"
     FFPROBE_BIN="$(find "$BUILD_DIR/ffmpeg" -type f -path '*/bin/ffprobe' -print -quit)"
-    [ -n "$FFMPEG_BIN" ] && [ -n "$FFPROBE_BIN" ] \
-        || die "$FFMPEG_TARBALL does not contain bin/ffmpeg and bin/ffprobe."
+    if [ -z "$FFMPEG_BIN" ] || [ -z "$FFPROBE_BIN" ]; then
+        die "$FFMPEG_TARBALL does not contain bin/ffmpeg and bin/ffprobe."
+    fi
     install -m 755 "$FFMPEG_BIN"  "$APPDIR/usr/bin/ffmpeg"
     install -m 755 "$FFPROBE_BIN" "$APPDIR/usr/bin/ffprobe"
     mkdir -p "$APPDIR/usr/share/doc/ffmpeg"
@@ -500,7 +519,7 @@ if [ -n "$GIT_TOP" ] && [ "$(realpath -- "$GIT_TOP")" = "$PROJECT_DIR" ]; then
     UNTRACKED="$(git -C "$PROJECT_DIR" ls-files --others --exclude-standard -- src || true)"
     if [ -n "$UNTRACKED" ]; then
         warn "Untracked files in src/ are not bundled (git add them to include them):"
-        printf '%s\n' "$UNTRACKED" | sed 's/^/    /' >&2
+        printf '    %s\n' "${UNTRACKED//$'\n'/$'\n'    }" >&2
     fi
     git -C "$PROJECT_DIR" ls-files -z -- src \
         | ( cd "$PROJECT_DIR" && while IFS= read -r -d '' f; do
