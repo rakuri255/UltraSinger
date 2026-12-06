@@ -97,7 +97,7 @@ Options:
   --build-dir DIR     Working directory (default: build/appimage)
   --output-dir DIR    Where the AppImage is written (default: dist)
   --no-test           Skip the smoke test of the assembled AppDir
-  --clean             Delete the build directory (including download and
+  --clean             Empty the build directory (including download and
                       package caches) before building
   -h, --help          Show this help
 
@@ -119,8 +119,8 @@ while [ $# -gt 0 ]; do
         --cuda)       VARIANT="cuda" ;;
         --no-ffmpeg)  BUNDLE_FFMPEG=0 ;;
         --python)     need_arg "$@"; PY_REQUEST="$2"; shift ;;
-        --build-dir)  need_arg "$@"; BUILD_DIR="$(realpath -m -- "$2")"; shift ;;
-        --output-dir) need_arg "$@"; OUT_DIR="$(realpath -m -- "$2")"; shift ;;
+        --build-dir)  need_arg "$@"; BUILD_DIR="$2"; shift ;;
+        --output-dir) need_arg "$@"; OUT_DIR="$2"; shift ;;
         --no-test)    SMOKE_TEST=0 ;;
         --clean)      CLEAN=1 ;;
         -h|--help)    usage; exit 0 ;;
@@ -128,6 +128,11 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+
+# Resolve symlinks in the default paths too, so the checks below compare real
+# locations.
+BUILD_DIR="$(realpath -m -- "$BUILD_DIR")"
+OUT_DIR="$(realpath -m -- "$OUT_DIR")"
 
 [ "$(id -u)" -ne 0 ] || warn "Running as root: the build directory will be owned by root."
 
@@ -183,11 +188,12 @@ OUTPUT="$OUT_DIR/$APPIMAGE_NAME"
 case "$BUILD_DIR/" in
     "$PROJECT_DIR/src/"*) die "--build-dir must not be inside src/ (it would be bundled into the AppImage)." ;;
 esac
-case "$OUT_DIR/" in
-    "$PROJECT_DIR/src/"*) die "--output-dir must not be inside src/ (it would be bundled into the next AppImage)." ;;
-esac
 case "$PROJECT_DIR/" in
     "$BUILD_DIR/"*) die "--build-dir must not be the project directory or one of its parents." ;;
+esac
+case "$OUT_DIR/" in
+    "$PROJECT_DIR/src/"*) die "--output-dir must not be inside src/ (it would be bundled into the next AppImage)." ;;
+    "$BUILD_DIR/"*) die "--output-dir must not be the build directory or inside it (its contents are deleted by builds and --clean)." ;;
 esac
 
 # The build directory is wiped and rewritten in places, so only use one that
@@ -202,27 +208,34 @@ if [ -e "$BUILD_DIR" ]; then
     fi
 fi
 
-if [ "$CLEAN" = 1 ] && [ -d "$BUILD_DIR" ]; then
-    log "Removing $BUILD_DIR"
-    rm -rf -- "$BUILD_DIR"
-fi
-
 mkdir -p -- "$BUILD_DIR" "$OUT_DIR" 2>/dev/null \
     || die "Cannot create $BUILD_DIR or $OUT_DIR."
 [ -w "$BUILD_DIR" ] || die "$BUILD_DIR is not writable."
 [ -w "$OUT_DIR" ]   || die "$OUT_DIR is not writable."
 : > "$MARKER"
 
+# Only one build per build directory at a time. Taken before anything in the
+# directory is deleted.
+LOCK="$BUILD_DIR/.lock"
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK"
+    flock -n 9 || die "Another build is already using $BUILD_DIR."
+fi
+
+if [ "$CLEAN" = 1 ]; then
+    log "Emptying $BUILD_DIR"
+    # The lock file must survive: if it were deleted, another build could
+    # create and lock a new one while this build still holds the old one. The
+    # marker stays so that an interrupted --clean can be run again.
+    find "$BUILD_DIR" -mindepth 1 -maxdepth 1 \
+        ! -name "${LOCK##*/}" ! -name "${MARKER##*/}" \
+        -exec rm -rf -- {} +
+fi
+
 DOWNLOADS="$BUILD_DIR/downloads"
 TOOLS="$BUILD_DIR/tools"
 APPDIR="$BUILD_DIR/UltraSinger.AppDir"
 mkdir -p "$DOWNLOADS" "$TOOLS" "$BUILD_DIR/tmp"
-
-# Only one build per build directory at a time.
-if command -v flock >/dev/null 2>&1; then
-    exec 9>"$BUILD_DIR/.lock"
-    flock -n 9 || die "Another build is already using $BUILD_DIR."
-fi
 
 # Keep every temporary and cached file inside the build directory: the
 # CUDA build handles several GB, more than a small /tmp can hold.
@@ -653,9 +666,12 @@ fi
 # --- Build the AppImage ---------------------------------------------------
 log "Building $APPIMAGE_NAME (this takes a while for multi-GB bundles)"
 # Build next to the AppDir and move into place only on success, so a failed
-# build never replaces an existing AppImage.
+# build never replaces an existing AppImage. The output directory may be on
+# another filesystem, where mv has to copy: copy to a temporary name there
+# first, so that the last step is always an atomic rename.
 TMP_OUT="$BUILD_DIR/$APPIMAGE_NAME"
-CLEANUP_FILES+=("$TMP_OUT")
+PUBLISH_TMP="$OUT_DIR/.$APPIMAGE_NAME.$$.part"
+CLEANUP_FILES+=("$TMP_OUT" "$PUBLISH_TMP")
 rm -f -- "$TMP_OUT"
 ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" \
     --no-appstream --runtime-file "$RUNTIME" \
@@ -663,7 +679,8 @@ ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" \
     || die "appimagetool failed (see output above)."
 [ -s "$TMP_OUT" ] || die "appimagetool did not produce $TMP_OUT."
 chmod 755 "$TMP_OUT"
-mv -f -- "$TMP_OUT" "$OUTPUT"
+mv -f -- "$TMP_OUT" "$PUBLISH_TMP" || die "Could not copy the AppImage to $OUT_DIR."
+mv -f -- "$PUBLISH_TMP" "$OUTPUT"
 
 log "Done"
 echo "AppImage: $OUTPUT ($(du -h -- "$OUTPUT" | cut -f1))"
