@@ -573,6 +573,21 @@ if [ -z "${SSL_CERT_FILE:-}" ]; then
     if [ -n "${SSL_CERT_FILE:-}" ]; then export SSL_CERT_FILE; fi
 fi
 
+# UltraSinger itself only understands -h; accept the usual help spellings,
+# including the Windows-style ones, too. Arguments after "--" are passed
+# through untouched.
+end_of_options=0
+for arg do
+    shift
+    if [ "$end_of_options" = 0 ]; then
+        case "$arg" in
+            --) end_of_options=1 ;;
+            --help|-help|-\?|/\?|/h|/help) arg=-h ;;
+        esac
+    fi
+    set -- "$@" "$arg"
+done
+
 exec "$HERE/usr/python/bin/python3" "$HERE/usr/share/ultrasinger/src/UltraSinger.py" "$@"
 EOF
 chmod 755 "$APPDIR/AppRun"
