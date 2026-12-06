@@ -13,10 +13,11 @@
 #     or: dist/UltraSinger_<version>-cpu-<arch>.AppImage   (with --cpu)
 #
 # Needed on the build machine: bash 4+, GNU coreutils/findutils/grep/sed,
-# awk, tar, xz, curl, and a C compiler with libc headers (some dependencies,
-# e.g. pyhyphen, are only published as source). Roughly 30 GB of free disk
-# (10 GB with --cpu). uv, Python, ffmpeg and appimagetool are downloaded into
-# the build directory; nothing is installed system-wide and sudo is not used.
+# awk, tar, xz, curl, flock (util-linux), and a C compiler with libc headers
+# (some dependencies, e.g. pyhyphen, are only published as source). Roughly
+# 30 GB of free disk (10 GB with --cpu). uv, Python, ffmpeg and appimagetool
+# are downloaded into the build directory; nothing is installed system-wide
+# and sudo is not used.
 
 # Checked with POSIX syntax only, so 'sh appimage_build.sh' fails cleanly.
 if [ -z "${BASH_VERSION:-}" ]; then
@@ -65,7 +66,7 @@ trap 'printf "\n" >&2; warn "Interrupted."; exit 130' INT TERM
 
 MISSING=()
 for tool in curl tar xz sha256sum sed grep awk find xargs sort head tail cut tr od \
-            du df stat install readlink realpath cp mv rm ln chmod mkdir uname id ls env; do
+            du df stat install readlink realpath cp mv rm ln chmod mkdir uname id ls env flock; do
     command -v "$tool" >/dev/null 2>&1 || MISSING+=("$tool")
 done
 [ "${#MISSING[@]}" -eq 0 ] \
@@ -217,10 +218,8 @@ mkdir -p -- "$BUILD_DIR" "$OUT_DIR" 2>/dev/null \
 # Only one build per build directory at a time. Taken before anything in the
 # directory is deleted.
 LOCK="$BUILD_DIR/.lock"
-if command -v flock >/dev/null 2>&1; then
-    exec 9>"$LOCK"
-    flock -n 9 || die "Another build is already using $BUILD_DIR."
-fi
+exec 9>"$LOCK"
+flock -n 9 || die "Another build is already using $BUILD_DIR."
 
 if [ "$CLEAN" = 1 ]; then
     log "Emptying $BUILD_DIR"
