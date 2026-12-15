@@ -55,7 +55,7 @@ from modules.Ultrastar import (
     ultrastar_writer,
 )
 from modules.Speech_Recognition.TranscribedData import TranscribedData
-from modules.Speech_Recognition.Whisper import WhisperModel
+from modules.Speech_Recognition.Whisper import WhisperModel, parse_vad_method, parse_vad_threshold, vad_cache_suffix
 from modules.Ultrastar.ultrastar_score_calculator import Score, calculate_score_points
 from modules.Ultrastar.ultrastar_txt import FILE_ENCODING, FormatVersion
 from modules.Ultrastar.converter.ultrastar_txt_converter import from_ultrastar_txt, \
@@ -636,6 +636,7 @@ def transcribe_audio(cache_folder_path: str, processing_audio_path: str) -> Tran
             whisper_align_model_string = settings.whisper_align_model.replace("/", "_")
         whisper_device = "cpu" if settings.force_whisper_cpu else settings.pytorch_device
         transcription_config = f"{settings.transcriber}_{settings.whisper_model.value}_{whisper_device}_{whisper_align_model_string}_{settings.whisper_batch_size}_{settings.whisper_compute_type}_{settings.language}"
+        transcription_config += vad_cache_suffix(settings.whisper_vad_method, settings.whisper_vad_onset, settings.whisper_vad_offset)
         transcription_path = os.path.join(cache_folder_path, f"{transcription_config}.json")
         cached_transcription_available = check_file_exists(transcription_path)
         if settings.skip_cache_transcription or not cached_transcription_available:
@@ -648,6 +649,9 @@ def transcribe_audio(cache_folder_path: str, processing_audio_path: str) -> Tran
                 settings.whisper_compute_type,
                 settings.language,
                 settings.keep_numbers,
+                settings.whisper_vad_method,
+                settings.whisper_vad_onset,
+                settings.whisper_vad_offset,
             )
             with open(transcription_path, "w", encoding=FILE_ENCODING) as file:
                 file.write(transcription_result.to_json())
@@ -839,6 +843,17 @@ def init_settings(argv: list[str]) -> Settings:
             settings.whisper_batch_size = int(arg)
         elif opt in ("--whisper_compute_type"):
             settings.whisper_compute_type = arg
+        elif opt in ("--whisper_vad_method", "--whisper_vad_onset", "--whisper_vad_offset"):
+            try:
+                if opt == "--whisper_vad_method":
+                    settings.whisper_vad_method = parse_vad_method(arg)
+                elif opt == "--whisper_vad_onset":
+                    settings.whisper_vad_onset = parse_vad_threshold(arg)
+                else:
+                    settings.whisper_vad_offset = parse_vad_threshold(arg)
+            except ValueError as ve:
+                print(f"{ULTRASINGER_HEAD} {opt}: {ve}")
+                sys.exit()
         elif opt in ("--keep_numbers"):
             settings.keep_numbers = True
         elif opt in ("--language"):
@@ -933,6 +948,9 @@ def arg_options():
         "whisper_align_model=",
         "whisper_batch_size=",
         "whisper_compute_type=",
+        "whisper_vad_method=",
+        "whisper_vad_onset=",
+        "whisper_vad_offset=",
         "language=",
         "plot",
         "midi",

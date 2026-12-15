@@ -7,6 +7,13 @@ from src.modules.Speech_Recognition.Whisper import (
     convert_to_transcribed_data,
     number_to_words,
     detect_language_on_vocals,
+    parse_vad_method,
+    parse_vad_threshold,
+    vad_load_options,
+    vad_cache_suffix,
+    DEFAULT_VAD_METHOD,
+    DEFAULT_VAD_ONSET,
+    DEFAULT_VAD_OFFSET,
 )
 
 class ConvertToTranscribedDataTest(unittest.TestCase):
@@ -144,3 +151,36 @@ class DetectLanguageOnVocalsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VadOptionsTest(unittest.TestCase):
+    def test_parse_vad_method(self):
+        self.assertEqual(parse_vad_method("pyannote"), "pyannote")
+        self.assertEqual(parse_vad_method(" Silero "), "silero")
+        with self.assertRaises(ValueError):
+            parse_vad_method("webrtc")
+
+    def test_parse_vad_threshold(self):
+        self.assertEqual(parse_vad_threshold("0.3"), 0.3)
+        for bad in ("0", "1", "-0.2", "1.5", "high"):
+            with self.assertRaises(ValueError):
+                parse_vad_threshold(bad)
+
+    def test_vad_load_options(self):
+        self.assertEqual(
+            vad_load_options("silero", 0.3, 0.2),
+            {"vad_method": "silero", "vad_options": {"vad_onset": 0.3, "vad_offset": 0.2}},
+        )
+
+    def test_vad_cache_suffix_is_empty_by_default(self):
+        # Existing transcription caches keep their names
+        self.assertEqual(vad_cache_suffix(DEFAULT_VAD_METHOD, DEFAULT_VAD_ONSET, DEFAULT_VAD_OFFSET), "")
+
+    def test_vad_cache_suffix_changes_with_the_vad(self):
+        suffixes = {
+            vad_cache_suffix("pyannote", 0.3, DEFAULT_VAD_OFFSET),
+            vad_cache_suffix("pyannote", DEFAULT_VAD_ONSET, 0.2),
+            vad_cache_suffix("silero", DEFAULT_VAD_ONSET, DEFAULT_VAD_OFFSET),
+        }
+        self.assertEqual(len(suffixes), 3)
+        self.assertNotIn("", suffixes)

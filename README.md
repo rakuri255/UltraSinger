@@ -118,6 +118,9 @@ _Not all options working now!_
     --language              Override the language detected by whisper, does not affect transcription but steps after transcription
     --whisper_batch_size    Reduce if low on GPU mem >> ((default) is 16)
     --whisper_compute_type  Change to "int8" if low on GPU mem (may reduce accuracy) >> ((default) is "float16" for cuda devices, "int8" for cpu)
+    --whisper_vad_method    Voice activity detection: Whisper only transcribes where it finds a voice >> pyannote|silero >> ((default) is pyannote)
+    --whisper_vad_onset     Lower it if sung parts (held notes, "oh oh") get no lyrics and no notes; may transcribe noise >> 0..1 >> ((default) is 0.5)
+    --whisper_vad_offset    Where a voice part ends, pyannote only; keep it below the onset >> 0..1 >> ((default) is 0.363)
     --keep_numbers          Numbers will be transcribed as numerics instead of as words
 
     [extra]
