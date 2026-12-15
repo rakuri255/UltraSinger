@@ -853,7 +853,7 @@ def init_settings(argv: list[str]) -> Settings:
                     settings.whisper_vad_offset = parse_vad_threshold(arg)
             except ValueError as ve:
                 print(f"{ULTRASINGER_HEAD} {opt}: {ve}")
-                sys.exit()
+                sys.exit(1)
         elif opt in ("--keep_numbers"):
             settings.keep_numbers = True
         elif opt in ("--language"):
