@@ -4,7 +4,7 @@ from typing import Optional
 from dataclasses_json import dataclass_json
 
 from modules.Audio.separation import DemucsModel
-from modules.Speech_Recognition.Whisper import WhisperModel
+from modules.Speech_Recognition.Whisper import WhisperModel, DEFAULT_VAD_METHOD, DEFAULT_VAD_ONSET, DEFAULT_VAD_OFFSET
 from modules.Ultrastar.ultrastar_txt import FormatVersion
 
 
@@ -44,6 +44,9 @@ class Settings:
     whisper_align_model: Optional[str] = None
     whisper_batch_size: int = 16
     whisper_compute_type: Optional[str] = None
+    whisper_vad_method: str = DEFAULT_VAD_METHOD
+    whisper_vad_onset: float = DEFAULT_VAD_ONSET
+    whisper_vad_offset: float = DEFAULT_VAD_OFFSET
     keep_numbers: bool = False
 
     # Device

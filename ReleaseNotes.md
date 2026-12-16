@@ -2,6 +2,7 @@
 Date: 2026.12.03
 - Changes:
   - Add an evaluation workflow for comparing generated pitches with existing UltraStar songs
+  - Add options for Whisper's voice activity detection (`--whisper_vad_method`, `--whisper_vad_onset`, `--whisper_vad_offset`), so sung parts it skips can get lyrics and notes
 
 
 # Version: 0.0.13

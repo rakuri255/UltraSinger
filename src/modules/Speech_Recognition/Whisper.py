@@ -52,6 +52,46 @@ class WhisperModel(Enum):
     LARGE_V2 = "large-v2"
     LARGE_V3 = "large-v3"
 
+
+# Voice activity detection (VAD): WhisperX only transcribes the parts of the audio its VAD finds speech in.
+# Its VAD models are trained on speech, so held notes, melismas and vocalizations ("oh oh") can be skipped,
+# and those parts get no lyrics and no notes. These options let users try another VAD or lower its thresholds.
+VAD_METHODS = ("pyannote", "silero")
+DEFAULT_VAD_METHOD = "pyannote"
+DEFAULT_VAD_ONSET = 0.5  # WhisperX's default: speech starts when its probability goes above this
+DEFAULT_VAD_OFFSET = 0.363  # WhisperX's default: speech ends when its probability goes below this
+
+
+def parse_vad_method(value: str) -> str:
+    """A VAD method name for WhisperX, or ValueError."""
+    method = value.strip().lower()
+    if method not in VAD_METHODS:
+        raise ValueError(f"'{value}' is not a valid VAD method. Use one of: {', '.join(VAD_METHODS)}")
+    return method
+
+
+def parse_vad_threshold(value: str) -> float:
+    """A VAD threshold, a probability between 0 and 1 (exclusive), or ValueError."""
+    try:
+        threshold = float(value)
+    except ValueError:
+        raise ValueError(f"'{value}' is not a number between 0 and 1")
+    if not 0 < threshold < 1:
+        raise ValueError(f"{value} is not between 0 and 1")
+    return threshold
+
+
+def vad_load_options(method: str, onset: float, offset: float) -> dict:
+    """The VAD arguments for whisperx.load_model."""
+    return {"vad_method": method, "vad_options": {"vad_onset": onset, "vad_offset": offset}}
+
+
+def vad_cache_suffix(method: str, onset: float, offset: float) -> str:
+    """Part of the transcription cache name: empty with the default VAD, so existing caches stay valid."""
+    if (method, onset, offset) == (DEFAULT_VAD_METHOD, DEFAULT_VAD_ONSET, DEFAULT_VAD_OFFSET):
+        return ""
+    return f"_vad-{method}-{onset}-{offset}"
+
 #Addition for numbers to words (Using previous code from louispan in PR#135)
 def number_to_words(line,language='en'):
     # https://github.com/m-bain/whisperX
@@ -99,6 +139,9 @@ def transcribe_with_whisper(
     compute_type: str = None,
     language: str = None,
     keep_numbers: bool = False,
+    vad_method: str = DEFAULT_VAD_METHOD,
+    vad_onset: float = DEFAULT_VAD_ONSET,
+    vad_offset: float = DEFAULT_VAD_OFFSET,
 ) -> TranscriptionResult:
     """Transcribe with whisper"""
     # Info: Regardless of the audio sampling rate used in the original audio file, whisper resample the audio signal to 16kHz (via ffmpeg). So the standard input from (44.1 or 48 kHz) should work.
@@ -107,6 +150,8 @@ def transcribe_with_whisper(
     )
     if alignment_model is not None:
         print(f"{ULTRASINGER_HEAD} using alignment model {blue_highlighted(alignment_model)}")
+    if vad_cache_suffix(vad_method, vad_onset, vad_offset):
+        print(f"{ULTRASINGER_HEAD} using {blue_highlighted(vad_method)} VAD with onset {blue_highlighted(str(vad_onset))} and offset {blue_highlighted(str(vad_offset))}")
 
     # Fixme: Why it is not none for cpu?
     #compute_type = "int8"
@@ -116,7 +161,8 @@ def transcribe_with_whisper(
     try:
         torch.cuda.empty_cache()
         loaded_whisper_model = whisperx.load_model(
-            model.value, language=language, device=device, compute_type=compute_type
+            model.value, language=language, device=device, compute_type=compute_type,
+            **vad_load_options(vad_method, vad_onset, vad_offset),
         )
 
         audio = whisperx.load_audio(audio_path)
