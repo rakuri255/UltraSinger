@@ -2,6 +2,8 @@
 
 from contextlib import redirect_stdout
 from io import StringIO
+import os
+import tempfile
 import unittest
 
 from packaging import version
@@ -63,6 +65,18 @@ class TestCreateUltrastarTxt(unittest.TestCase):
         self.assertIn("WARNING: skipping repitched UltraStar note", output.getvalue())
         self.assertIn("word=''", output.getvalue())
         self.assertEqual(": 0 1 12 first\n: 2 1 15 last\nE", written)
+
+    def test_repitched_txt_is_utf8_when_original_is_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            input_file = os.path.join(folder, "input.txt")
+            output_file = os.path.join(folder, "output.txt")
+            with open(input_file, "wb") as file:
+                file.write("#TITLE:Für dich\n#ENCODING:CP1252\n: 0 1 0 schön\nE".encode("cp1252"))
+
+            create_repitched_txt_from_ultrastar_data(input_file, [12], output_file)
+
+            with open(output_file, "r", encoding="utf-8") as file:
+                self.assertEqual("#TITLE:Für dich\n#ENCODING:UTF8\n: 0 1 12 schön\nE", file.read())
 
     def test_create_ultrastar_txt_from_automation_default_values(self):
         # Arrange

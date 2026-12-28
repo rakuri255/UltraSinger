@@ -9,6 +9,7 @@ from modules.Ultrastar.converter.ultrastar_converter import (
     real_bpm_to_ultrastar_bpm,
     second_to_beat, )
 from modules.Ultrastar.converter.ultrastar_midi_converter import convert_midi_note_to_ultrastar_note
+from modules.Ultrastar.ultrastar_parser import read_lines
 from modules.Ultrastar.ultrastar_txt import UltrastarTxtValue, UltrastarTxtTag, UltrastarTxtNoteTypeTag, \
     FILE_ENCODING
 from modules.Ultrastar.ultrastar_score_calculator import Score
@@ -190,9 +191,7 @@ def create_repitched_txt_from_ultrastar_data(
     # todo: just add '_repitched' to input_file
     print(f"{ULTRASINGER_HEAD} Creating repitched ultrastar txt -> {input_file}_repitch.txt")
 
-    # todo: to reader
-    with open(input_file, "r", encoding=FILE_ENCODING) as file:
-        txt = file.readlines()
+    txt = read_lines(input_file)
 
     i = 0
     # todo: just add '_repitched' to input_file
@@ -221,6 +220,9 @@ def create_repitched_txt_from_ultrastar_data(
                 parts[6] = str(note_number)
                 delimiter = ""
                 file.write(delimiter.join(parts))
+            elif line.upper().startswith(f"#{UltrastarTxtTag.ENCODING.value}:"):
+                # The new file is always UTF-8, whatever the original one was
+                file.write(f"#{UltrastarTxtTag.ENCODING.value}:UTF8\n")
             else:
                 file.write(line)
 
