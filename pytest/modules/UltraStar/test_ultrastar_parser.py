@@ -1,9 +1,11 @@
 """Tests for ultrastar_parser.py"""
 
+import codecs
+import tempfile
 import unittest
 import os
 from unittest.mock import patch, MagicMock
-from modules.Ultrastar.ultrastar_parser import parse_ultrastar_txt
+from modules.Ultrastar.ultrastar_parser import parse, parse_ultrastar_txt
 
 
 class TestUltraStarParser(unittest.TestCase):
@@ -35,3 +37,34 @@ class TestUltraStarParser(unittest.TestCase):
         mock_parse.assert_called_once()
         mock_dirname.assert_called_once()
         mock_create_folder.assert_called_once()
+
+    def parse_bytes(self, content: bytes):
+        with tempfile.TemporaryDirectory() as folder:
+            input_file = os.path.join(folder, "song.txt")
+            with open(input_file, "wb") as file:
+                file.write(content)
+            return parse(input_file)
+
+    def test_parse_encodings(self):
+        header = "#TITLE:{title}\r\n#ARTIST:Test Artist\r\n#MP3:test.mp3\r\n#BPM:300\r\n#GAP:0\r\n"
+        notes = ": 0 4 0 {word}\r\nE\r\n"
+        cases = [
+            ("utf-8", b"", "", "Für dich…", "schön"),
+            ("utf-8", codecs.BOM_UTF8, "", "Für dich…", "schön"),
+            ("cp1252", b"", "", "Für dich…", "schön"),
+            ("cp1252", b"", "#ENCODING:CP1252\r\n", "Für dich…", "schön"),
+            ("cp1250", b"", "#ENCODING:CP1250\r\n", "Příliš žluťoučký", "kůň"),
+            # A valid UTF-8 file stays UTF-8, even if the tag was not updated
+            ("utf-8", b"", "#ENCODING:CP1250\r\n", "Příliš žluťoučký", "kůň"),
+        ]
+
+        for encoding, bom, tag, title, word in cases:
+            with self.subTest(encoding=encoding, bom=bom, tag=tag):
+                text = header.format(title=title) + tag + notes.format(word=word)
+
+                result = self.parse_bytes(bom + text.encode(encoding))
+
+                self.assertEqual(result.title, title)
+                self.assertEqual(result.artist, "Test Artist")
+                self.assertEqual(result.mp3, "test.mp3")
+                self.assertEqual([note.word for note in result.UltrastarNoteLines], [word])

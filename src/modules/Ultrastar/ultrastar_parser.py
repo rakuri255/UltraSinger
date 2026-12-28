@@ -1,5 +1,6 @@
 """Ultrastar txt parser"""
 import os
+import re
 
 from modules import os_helper
 
@@ -19,12 +20,35 @@ from modules.Ultrastar.ultrastar_txt import (
 from modules.os_helper import get_unused_song_output_dir
 
 
+def read_lines(input_file: str) -> list[str]:
+    """Read the lines of an ultrastar txt file
+
+    Older files are often not UTF-8. Like in UltraStar Deluxe, a file that is not valid UTF-8 is CP1252,
+    or CP1250 if the #ENCODING tag says so.
+    """
+    try:
+        # "-sig" also removes the byte order mark, which would hide the first tag
+        with open(input_file, "r", encoding=f"{FILE_ENCODING}-sig") as file:
+            return file.readlines()
+    except UnicodeDecodeError:
+        pass
+
+    with open(input_file, "r", encoding="cp1252", errors="replace") as file:
+        txt = file.readlines()
+
+    encoding_tag = re.compile(rf"#{UltrastarTxtTag.ENCODING.value}:\s*CP1250\s*$", re.IGNORECASE)
+    if any(encoding_tag.match(line) for line in txt):
+        with open(input_file, "r", encoding="cp1250", errors="replace") as file:
+            txt = file.readlines()
+
+    return txt
+
+
 def parse(input_file: str) -> UltrastarTxtValue:
     """Parse ultrastar txt file to UltrastarTxt class"""
     print(f"{ULTRASINGER_HEAD} Parse ultrastar txt -> {input_file}")
 
-    with open(input_file, "r", encoding=FILE_ENCODING) as file:
-        txt = file.readlines()
+    txt = read_lines(input_file)
 
     ultrastar_class = UltrastarTxtValue()
     count = 0
